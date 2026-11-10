@@ -44,6 +44,7 @@ SECRET_FIELDS = {("sonarr", "api_key"), ("tautulli", "api_key"), ("plex", "token
                  ("auth", "password_hash")}
 
 _lock = threading.Lock()
+_cache = None  # (file signature, merged config): the file is only parsed again when it changes
 
 
 def _merge(base, override):
@@ -56,16 +57,30 @@ def _merge(base, override):
     return out
 
 
+def _signature():
+    try:
+        st = os.stat(CONFIG_PATH)
+        return (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return None
+
+
 def load():
+    """The current configuration. Every caller gets its own copy and may change it freely."""
+    global _cache
     with _lock:
+        sig = _signature()
+        if _cache and sig is not None and _cache[0] == sig:
+            return copy.deepcopy(_cache[1])
         data = {}
-        if os.path.exists(CONFIG_PATH):
+        if sig is not None:
             with open(CONFIG_PATH, encoding="utf-8") as f:
                 data = json.load(f)
         cfg = _merge(DEFAULTS, data)
         if not cfg["webhook_token"]:
             cfg["webhook_token"] = secrets.token_urlsafe(24)
             _write(cfg)
+        _cache = (_signature(), copy.deepcopy(cfg))
         return cfg
 
 
@@ -79,8 +94,10 @@ def _write(cfg):
 
 
 def save(cfg):
+    global _cache
     with _lock:
         _write(cfg)
+        _cache = None
 
 
 def paused():

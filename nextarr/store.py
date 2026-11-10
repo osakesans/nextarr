@@ -9,6 +9,8 @@ from . import config
 
 _lock = threading.RLock()
 _conn = None
+_last_prune = 0.0
+LOG_KEEP_DAYS = 90
 
 
 def db():
@@ -34,9 +36,13 @@ def db():
 
 
 def log(msg, level="info"):
+    global _last_prune
     with _lock:
-        db().execute("INSERT INTO log VALUES(?,?,?)", (time.time(), level, msg))
-        db().execute("DELETE FROM log WHERE ts < ?", (time.time() - 90 * 86400,))
+        now = time.time()
+        db().execute("INSERT INTO log VALUES(?,?,?)", (now, level, msg))
+        if now - _last_prune > 3600:  # old lines are pruned once an hour, not on every line
+            db().execute("DELETE FROM log WHERE ts < ?", (now - LOG_KEEP_DAYS * 86400,))
+            _last_prune = now
         db().commit()
     print(f"[{level}] {msg}", flush=True)
 
@@ -85,10 +91,10 @@ def clear_viewer_start(tvdb_id, user):
         db().commit()
 
 
-def last_search(episode_id):
+def search_times():
+    """episode id -> time of the last search Nextarr started for it."""
     with _lock:
-        r = db().execute("SELECT ts FROM searches WHERE episode_id=?", (episode_id,)).fetchone()
-        return r[0] if r else 0
+        return {r[0]: r[1] for r in db().execute("SELECT episode_id, ts FROM searches")}
 
 
 def mark_searched(ids):
@@ -126,30 +132,61 @@ def create_approval(token, payload, expiry_days):
         return cur.lastrowid
 
 
+def _expire():
+    cur = db().execute("UPDATE approvals SET status='expired' WHERE status='pending' AND expires<?", (time.time(),))
+    if cur.rowcount:
+        db().commit()
+
+
+def _approval(row):
+    d = dict(row)
+    d["payload"] = json.loads(d["payload"])
+    return d
+
+
 def approvals(status=None):
     with _lock:
-        db().execute("UPDATE approvals SET status='expired' WHERE status='pending' AND expires<?", (time.time(),))
-        db().commit()
+        _expire()
         if status:
             q = db().execute("SELECT * FROM approvals WHERE status=? ORDER BY id DESC", (status,))
         else:
             q = db().execute("SELECT * FROM approvals ORDER BY id DESC LIMIT 50")
-        out = []
-        for r in q:
-            d = dict(r)
-            d["payload"] = json.loads(d["payload"])
-            out.append(d)
-        return out
+        return [_approval(r) for r in q]
+
+
+def count_approvals(status):
+    with _lock:
+        _expire()
+        return db().execute("SELECT COUNT(*) FROM approvals WHERE status=?", (status,)).fetchone()[0]
 
 
 def get_approval(aid):
-    for a in approvals():
-        if a["id"] == aid:
-            return a
-    return None
+    with _lock:
+        _expire()
+        r = db().execute("SELECT * FROM approvals WHERE id=?", (aid,)).fetchone()
+        return _approval(r) if r else None
 
 
 def set_approval_status(aid, status):
     with _lock:
         db().execute("UPDATE approvals SET status=? WHERE id=?", (status, aid))
         db().commit()
+
+
+def claim_approval(aid):
+    """Move a pending approval to running. True only for the one caller that got it."""
+    with _lock:
+        _expire()
+        cur = db().execute("UPDATE approvals SET status='running' WHERE id=? AND status='pending'", (aid,))
+        db().commit()
+        return cur.rowcount == 1
+
+
+def fail_interrupted_approvals():
+    """An approval still running at startup was cut off by a restart: it must not stay running forever."""
+    with _lock:
+        ids = [r[0] for r in db().execute("SELECT id FROM approvals WHERE status='running'")]
+        if ids:
+            db().execute("UPDATE approvals SET status='failed' WHERE status='running'")
+            db().commit()
+        return ids

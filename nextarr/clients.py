@@ -5,7 +5,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UA = "Nextarr/0.1 (+https://github.com/osakesans/nextarr)"
+from . import __version__
+
+UA = f"Nextarr/{__version__} (+https://github.com/osakesans/nextarr)"
 
 
 class ApiError(Exception):
@@ -52,8 +54,18 @@ class Sonarr:
     def one_series(self, sid):
         return self.get(f"/series/{sid}")
 
-    def episodes(self, sid):
-        return self.get("/episode", seriesId=sid)
+    def episodes(self, sid, with_files=False):
+        """Episodes of a series. with_files adds each episode's file details in the same call."""
+        if not with_files:
+            return self.get("/episode", seriesId=sid)
+        eps = self.get("/episode", seriesId=sid, includeEpisodeFile="true")
+        if any(e.get("hasFile") and "episodeFile" not in e for e in eps):
+            # A Sonarr that ignores includeEpisodeFile: fetch the files separately.
+            files = {f["id"]: f for f in self.get("/episodefile", seriesId=sid)}
+            for e in eps:
+                if e.get("hasFile"):
+                    e["episodeFile"] = files.get(e.get("episodeFileId"), {})
+        return eps
 
     def tags(self):
         return {t["id"]: t["label"] for t in self.get("/tag")}
@@ -146,10 +158,18 @@ class Overseerr:
                 out[str(s["discordId"])] = name
         return out
 
-    def tv_requests(self, take=200):
-        r = _request("GET", f"{self.base}/request?take={take}&skip=0&filter=all&sort=added", self.h)
+    def tv_requests(self, take=200, limit=2000):
+        """TV requests, newest first. Reads page after page, up to `limit` requests of any type."""
+        results, skip = [], 0
+        while skip < limit:
+            r = _request("GET", f"{self.base}/request?take={take}&skip={skip}&filter=all&sort=added", self.h) or {}
+            page = r.get("results", [])
+            results.extend(page)
+            skip += len(page)
+            if len(page) < take or skip >= (r.get("pageInfo") or {}).get("results", 0):
+                break
         out = []
-        for x in (r or {}).get("results", []):
+        for x in results:
             if x.get("type") != "tv":
                 continue
             by = x.get("requestedBy") or {}

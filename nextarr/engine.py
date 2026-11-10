@@ -80,6 +80,7 @@ class Engine:
         self.last_error = None
         self._wake = threading.Event()
         self._last_plan_msg = {}  # series id -> last dry-run message, to log changes only
+        self._searched = {}       # episode id -> last search time, read once per sync
 
     # ---------- clients ----------
     def _clients(self, cfg):
@@ -204,7 +205,7 @@ class Engine:
                 plan["keep"].append(_label(k))
                 if not e.get("monitored"):
                     plan["monitor_on"].append(e["id"])
-                if not e.get("hasFile") and aired and now - store.last_search(e["id"]) > SEARCH_COOLDOWN:
+                if not e.get("hasFile") and aired and now - self._searched.get(e["id"], 0) > SEARCH_COOLDOWN:
                     plan["search"].append(e["id"])
                 continue
             if e.get("monitored"):
@@ -270,7 +271,7 @@ class Engine:
         for name, fn in (("Sonarr", lambda: f"version {sonarr.status().get('version')}"),
                          ("Tautulli", lambda: f"{len(tautulli.call('get_users') or [])} users"),
                          ("Plex", (lambda: f"{len(plex.show_tvdb_map())} shows") if plex else None),
-                         ("Overseerr", (lambda: f"{len(overseerr.tv_requests(take=20))} recent TV requests")
+                         ("Overseerr", (lambda: f"{len(overseerr.tv_requests(take=20, limit=20))} recent TV requests")
                           if overseerr else None)):
             if fn is None:
                 out.append((name, None, "not configured (optional)"))
@@ -298,7 +299,8 @@ class Engine:
         viewers, unmatched = self._viewers(cfg, series_list, tautulli, plex, overseerr, now)
         unavailable = store.unavailable_series()
         plans, dry = {}, cfg["dry_run"]
-        episode_cache = {s["id"]: sonarr.episodes(s["id"]) for s in series_list}
+        self._searched = store.search_times()
+        episode_cache = {s["id"]: sonarr.episodes(s["id"], with_files=True) for s in series_list}
         if not dry and not store.kv_get("monitor_backup"):
             # First live run: remember how Sonarr was set up before Nextarr changes anything.
             self._write_backup(series_list, episode_cache)
@@ -306,11 +308,6 @@ class Engine:
                   "search": 0, "delete_candidates": 0, "hard_to_find": 0, "excluded": 0}
         for s in series_list:
             eps = episode_cache[s["id"]]
-            if any(e.get("hasFile") for e in eps):
-                files = {f["id"]: f for f in sonarr.get("/episodefile", seriesId=s["id"])}
-                for e in eps:
-                    if e.get("hasFile"):
-                        e["episodeFile"] = files.get(e.get("episodeFileId"), {})
             p = self.plan_series(cfg, s, eps, viewers.get(s["tvdbId"], {}), now, tag_id, unavailable)
             plans[s["id"]] = p
             totals["series"] += 1
@@ -349,11 +346,12 @@ class Engine:
             sonarr.set_monitored(p["monitor_off"], False)
             sonarr.search_episodes(p["search"])
             store.mark_searched(p["search"])
+            self._searched.update(dict.fromkeys(p["search"], now))
             store.log(f"{s['title']}: {', '.join(changes)}", "action")
         self.plans = plans
         self.summary = {"last_sync": now, "reason": reason, "dry_run": dry, **totals,
                         "unmatched": sorted(x for x in unmatched if x)[:50],
-                        "pending_approvals": len(store.approvals("pending"))}
+                        "pending_approvals": store.count_approvals("pending")}
         store.kv_set("summary", self.summary)
         store.kv_set("heartbeat", now)
 
@@ -516,24 +514,43 @@ class Engine:
                 for c in by_file[fid]:
                     store.log(f"Deleted {c['title']} {c['label']} ({c['reason']})", "delete")
 
-    def approve(self, aid):
-        a = store.get_approval(aid)
-        if not a or a["status"] not in ("pending", "running"):
-            return "This approval is no longer pending."
-        cfg = config.load()
+    def approval_blocked(self, cfg=None):
+        """Why an approval cannot be carried out right now, or None."""
+        cfg = cfg or config.load()
         if cfg["dry_run"]:
             return "Nextarr is in dry run mode. Nothing was deleted."
-        self.sync("approval")
-        still = {(c["series_id"], c["file_id"]) for p in self.plans.values() for c in
-                 [dict(d, series_id=p["id"]) for d in p["delete"]]}
-        items = [c for c in a["payload"] if (c["series_id"], c["file_id"]) in still]
+        if config.paused():
+            return "The PAUSE file is present. Nothing was deleted."
+        return None
+
+    def approve(self, aid):
+        """Carry out an approval the web page has claimed (status running). Always ends in a final status."""
+        a = store.get_approval(aid)
+        if not a or a["status"] != "running":
+            return "This approval is no longer pending."
+        cfg = config.load()
+        blocked = self.approval_blocked(cfg)
+        if blocked:
+            store.set_approval_status(aid, "stopped")
+            store.log(f"Approval #{aid} stopped: {blocked}", "warning")
+            return blocked
+        # Wait for a sync that is already running, then plan again under the lock: files are only
+        # deleted if a plan made right now still wants them gone.
+        if not self.lock.acquire(blocking=True, timeout=900):
+            store.set_approval_status(aid, "failed")
+            store.log(f"Approval #{aid} failed: another job did not finish in time. Nothing was deleted.", "error")
+            return "Failed: Nextarr was busy. Nothing was deleted."
         try:
-            with self.lock:
-                self._delete(self._clients(cfg)[0], items)
+            self._sync("approval")
+            still = {(p["id"], d["file_id"]) for p in self.plans.values() for d in p["delete"]}
+            items = [c for c in a["payload"] if (c["series_id"], c["file_id"]) in still]
+            self._delete(self._clients(cfg)[0], items)
         except Exception as e:
             store.set_approval_status(aid, "failed")
-            store.log(f"Approval #{aid} failed while deleting: {e}", "error")
+            store.log(f"Approval #{aid} failed: {e}", "error")
             return f"Failed: {e}"
+        finally:
+            self.lock.release()
         store.set_approval_status(aid, "approved")
         store.log(f"Approval #{aid}: deleted {len(items)} files", "action")
         skipped = len(a["payload"]) - len(items)
@@ -553,13 +570,21 @@ class Engine:
     def trigger(self):
         self._wake.set()
 
+    def cleanup_due(self, cfg, now=None):
+        """True once a day, from cleanup_hour and for as long as one sync interval can last."""
+        now = now or time.time()
+        t = time.localtime(now)
+        due = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, int(cfg["cleanup_hour"]), 0, 0, 0, 0, -1))
+        window = max(3600, int(cfg["sync_interval_minutes"]) * 60 + 900)
+        return due <= now < due + window and store.kv_get("last_cleanup", 0) < due
+
     def run_forever(self):
+        for aid in store.fail_interrupted_approvals():
+            store.log(f"Approval #{aid} was interrupted by a restart and is marked failed", "warning")
         while True:
             self.sync()
             cfg = config.load()
-            hour = time.localtime().tm_hour
-            last = store.kv_get("last_cleanup", 0)
-            if hour == int(cfg["cleanup_hour"]) and time.time() - last > 20 * 3600:
+            if self.cleanup_due(cfg):
                 self.cleanup()
             self._wake.wait(timeout=max(60, int(cfg["sync_interval_minutes"]) * 60))
             if self._wake.is_set():

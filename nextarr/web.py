@@ -102,6 +102,21 @@ def make_handler(engine):
         def _form(self):
             return {k: v[-1] for k, v in urllib.parse.parse_qs(self._body().decode()).items()}
 
+        def _same_origin(self):
+            """Forms must come from Nextarr's own pages: a page on another site cannot post them.
+
+            Browsers send Origin (or at least Referer) with a form POST. Clients that send neither,
+            like curl, are not browsers being tricked, so they pass.
+            """
+            src = self.headers.get("Origin") or self.headers.get("Referer") or ""
+            if not src or src == "null":
+                return src != "null"
+            host = urllib.parse.urlsplit(src).netloc.lower()
+            mine = {(self.headers.get("Host") or "").lower(),
+                    (self.headers.get("X-Forwarded-Host") or "").split(",")[0].strip().lower()}
+            pub = urllib.parse.urlsplit(config.load().get("public_url") or "").netloc.lower()
+            return host in ({pub} | mine) - {""}
+
         def _authed(self, cfg):
             a = cfg["auth"]
             if not a.get("enabled") or not a.get("password_hash"):
@@ -158,6 +173,8 @@ def make_handler(engine):
                     return self._json({"ok": ok, "heartbeat": hb}, 200 if ok else 503)
                 if path.startswith("/webhook/"):
                     return self._webhook(method, path, q, cfg)
+                if method == "POST" and not self._same_origin():
+                    return self._send(403, "This form was sent from another site. Nothing was done.")
                 if path == "/api/status":
                     return self._json(self._status())
                 if path.startswith("/approvals/") and q.get("token"):
@@ -239,7 +256,7 @@ def make_handler(engine):
             return {"version": __version__, "dry_run": s.get("dry_run"), "last_sync": s.get("last_sync"),
                     "series": s.get("series", 0), "managed": s.get("managed", 0),
                     "episodes_kept": s.get("keep", 0), "delete_candidates": s.get("delete_candidates", 0),
-                    "pending_approvals": len(store.approvals("pending")),
+                    "pending_approvals": store.count_approvals("pending"),
                     "deleted_24h": store.count_log_since("delete", day),
                     "actions_24h": store.count_log_since("action", day),
                     "hard_to_find": s.get("hard_to_find", 0), "excluded": s.get("excluded", 0)}
@@ -358,9 +375,12 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                 msg = "That form was out of date. Nothing was done."
                 if _NONCES.pop(f.get("nonce", ""), None) == aid and a["status"] == "pending":
                     if f.get("do") == "approve":
-                        store.set_approval_status(aid, "running")
-                        threading.Thread(target=engine.approve, args=(aid,), daemon=True).start()
-                        msg = "Approved. Deleting in the background, see the Log page."
+                        blocked = engine.approval_blocked()
+                        if blocked:  # the approval stays pending and can be approved later
+                            msg = blocked
+                        elif store.claim_approval(aid):
+                            threading.Thread(target=engine.approve, args=(aid,), daemon=True).start()
+                            msg = "Approved. Deleting in the background, see the Log page."
                     elif f.get("do") == "stop":
                         engine.stop(aid)
                         msg = "Stopped. Nothing was deleted."
