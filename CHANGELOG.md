@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.12
+
+Fixes (must sees):
+
+- `!mustsee remove` without a title, or any odd message, could stop the Discord bot from reading the
+  channel. A failing command is now answered with an error and marked as read.
+- Titles with a year-like number ("Blade Runner 2049", "Wonder Woman 1984") are found again.
+- A leading article in the query is kept: "The Heat" (2013) is never taken for "Heat" (1995), while
+  "godfather" still finds "The Godfather".
+- `!mustsee list` for a user who cannot see the movie library shows the list without watched marks
+  instead of "empty".
+- An empty answer from Plex (library unavailable) no longer reports every must see as deleted.
+- New `mustsee.search_on_add` (default true). Set it to false when another tool, such as Dubarr,
+  starts the search for new films, so each film is searched once.
+
+## 0.1.11
+
+New:
+
+- Must see: the Discord server owner picks films for a Plex collection with `!mustsee <film> [year]`
+  and takes them out with `!mustsee remove <film>`. A film that isn't downloaded is added to Radarr
+  with a tag and goes into the collection when it is ready. `!mustsee list [missing] [user]` shows the
+  list with the reader's own watched marks from Plex. The collection is shown on every user's home
+  screen, and a must see deleted from Plex is reported to the Discord webhook. Off by default
+  (`mustsee.enabled`), and `mustsee.dry_run` only logs what it would do. Needs Radarr's URL and API key.
+
 ## 0.1.10
 
 Fixes:

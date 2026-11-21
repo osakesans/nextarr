@@ -43,3 +43,16 @@ Other people's episodes and progress are not affected.
 | Isn't in the library | Request the series in Overseerr first |
 | No aired episodes in season... | That season doesn't exist yet. The reply lists the seasons there are |
 | Can't match your Discord account | Ask your admin to add your Discord ID to your Overseerr user |
+
+## Must see
+
+The **Must see** row on the Plex home screen is the admin's list of films everyone should see.
+
+```
+!mustsee list
+!mustsee list missing
+```
+
+The first shows the whole list with ✅ for the films you have seen, the second only the ones you
+haven't. Add a Plex user name to see someone else's list. Only the admin adds or removes films.
+

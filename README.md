@@ -9,6 +9,7 @@ watch, so your library stays small without anyone running out of episodes.
 - New episodes of airing shows are only fetched when **someone has caught up**.
 - Works with Plex through **Tautulli**, and with **Overseerr** requests (also from Requestrr/Discord).
 - Viewers can **start at any season**, by request or with `!start` on Discord.
+- A **Must see** collection in Plex that the Discord server owner fills with `!mustsee`, with each viewer's own watched marks.
 
 For people who only watch, see the [guide for viewers](docs/viewers.md). Changes are in the
 [changelog](CHANGELOG.md).
@@ -125,6 +126,31 @@ remembers where the channel is, so old messages are never acted on. Leave the ch
 the command off. If you change the bot's token, also update it in Nextarr.
 
 Send your viewers the [guide for viewers](docs/viewers.md).
+
+### Must see collection
+
+`!mustsee` lets the owner of the Discord server curate a Plex collection, shown on everyone's home
+screen. It uses the same bot and channel as `!start` and needs Radarr.
+
+1. Fill in Radarr's URL and API key, and set `mustsee.enabled` to `true` in `config.json`.
+   Start with `mustsee.dry_run: true` to see in the log what it would do.
+2. `!mustsee <film> [year]` puts a film in the collection. A film that isn't in Plex is added to
+   Radarr with the tag `mustsee` and joins the collection when Plex has it. Several matches give a
+   numbered list; answer with the number.
+3. `!mustsee remove <film>` takes it out again (the film stays in Plex). Only the server owner can
+   add or remove.
+4. `!mustsee list [missing] [user]` shows the list with the reader's own watched marks from Plex.
+
+| Setting | |
+| --- | --- |
+| `mustsee.collection` | Name of the collection (default `Must sees`) |
+| `mustsee.radarr_tag` | Tag for films that are on their way (default `mustsee`) |
+| `mustsee.quality_profile` | Radarr profile for new films; empty uses the one most of the library uses |
+| `mustsee.search_on_add` | `false` when another tool (such as Dubarr) starts the search for new films |
+
+The collection itself is the list, so a deleted film never leaves a stale entry. Every 30 minutes
+Nextarr moves downloaded films into the collection and reports must sees deleted from Plex to the
+Discord webhook. Give Radarr a Plex connection (Settings → Connect), so new films reach Plex at once.
 
 ### Homepage
 

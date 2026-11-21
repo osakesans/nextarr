@@ -7,7 +7,7 @@ The Discord user is matched to a Plex user through the Discord ID stored in Over
 import re
 import time
 
-from . import __version__, clients, config, store
+from . import __version__, clients, config, mustsee, store
 from .engine import _norm
 
 API = "https://discord.com/api/v10"
@@ -55,6 +55,7 @@ class Bot:
         self._users = {}
         self._users_ts = 0
         self._warned_empty = False
+        self.mustsee = mustsee.MustSee(self)
 
     # ---------- Discord ----------
     def _call(self, cfg, method, path, body=None):
@@ -149,14 +150,22 @@ class Bot:
                 if not content and not m.get("attachments") and not self._warned_empty:
                     self._warned_empty = True
                     store.log("Discord bot: got an empty message. Is Message Content Intent turned on?", "warning")
-                if re.match(r"^!start\b", content.strip(), re.I):
-                    try:
+                text = None
+                try:
+                    if re.match(r"^!start\b", content.strip(), re.I):
                         text = self.answer(cfg, author.get("id"), content)
-                    except clients.ApiError as e:
-                        store.log(f"Discord command failed: {e}", "error")
-                        text = t["error"]
+                    elif cfg["mustsee"].get("enabled") and (re.match(r"^!mustsee\b", content.strip(), re.I)
+                                                            or mustsee.is_choice(content)):
+                        text = self.mustsee.handle(cfg, str(author.get("id")), content)
+                except clients.ApiError as e:
+                    store.log(f"Discord command failed: {e}", "error")
+                    text = t["error"]
+                except Exception as e:  # one odd message must never block the channel: it is still marked as read
+                    store.log(f"Discord command failed: {type(e).__name__}: {e}", "error")
+                    text = t["error"]
+                for page in ([text] if isinstance(text, str) else text or []):
                     try:
-                        self._reply(cfg, m, text)
+                        self._reply(cfg, m, page)
                     except clients.ApiError as e:
                         store.log(f"Discord reply failed: {e}", "error")
             store.kv_set(key, m["id"])
@@ -169,6 +178,8 @@ class Bot:
             if bot.get("token") and bot.get("channel_id"):
                 try:
                     self.poll(cfg)
+                    if cfg["mustsee"].get("enabled"):
+                        self.mustsee.sync(cfg)
                     last_error = None
                 except clients.ApiError as e:
                     if str(e) != last_error:  # do not fill the log while Discord is down

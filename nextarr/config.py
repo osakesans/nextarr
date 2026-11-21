@@ -15,6 +15,7 @@ DEFAULTS = {
     "tautulli": {"url": "http://tautulli:8181", "api_key": ""},
     "plex": {"url": "https://plex:32400", "token": "", "verify_ssl": False},
     "overseerr": {"url": "", "api_key": ""},
+    "radarr": {"url": "http://radarr:7878", "api_key": ""},
     # Rules
     "episodes_ahead": 2,
     "active_days": 120,
@@ -34,13 +35,17 @@ DEFAULTS = {
     "discord_webhook": "",
     "discord_bot": {"token": "", "channel_id": "", "language": "en"},
     "public_url": "",
+    # Must-see collection: the Discord server owner curates a Plex collection with !mustsee
+    # search_on_add false: Radarr only adds the film, and another tool (e.g. Dubarr) starts the search
+    "mustsee": {"enabled": False, "dry_run": True, "collection": "Must see", "radarr_tag": "mustsee",
+                "quality_profile": "", "search_on_add": True},
     "webhook_token": "",
     # Web UI login (optional)
     "auth": {"enabled": False, "username": "admin", "password_hash": ""},
 }
 
 SECRET_FIELDS = {("sonarr", "api_key"), ("tautulli", "api_key"), ("plex", "token"),
-                 ("overseerr", "api_key"), ("discord_webhook",), ("discord_bot", "token"), ("webhook_token",),
+                 ("overseerr", "api_key"), ("radarr", "api_key"), ("discord_webhook",), ("discord_bot", "token"), ("webhook_token",),
                  ("auth", "password_hash")}
 
 _lock = threading.Lock()

@@ -127,6 +127,9 @@ class Plex:
     def get(self, path):
         return (_request("GET", self.base + path, self.h, verify=self.verify) or {}).get("MediaContainer", {})
 
+    def send(self, method, path):
+        return _request(method, self.base + path, self.h, verify=self.verify)
+
     def show_tvdb_map(self):
         """ratingKey -> tvdb id for every show in every TV library."""
         out = {}
