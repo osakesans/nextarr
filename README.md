@@ -34,6 +34,10 @@ lowest season they asked for, so a request for season 29 gives S29E01 + S29E02. 
 counts while it is newer than the last episode the user finished, and never moves them back to a
 season they have already reached.
 
+Pressing play also counts: when someone starts S01E01, the next episode is fetched at once, and
+when they start any later episode, the next two are. So the next episodes are usually ready by the
+time the current one ends. A user who only tried S01E01 keeps S01E02 ready, not more.
+
 Overseerr refuses seasons that are already partly available. For those, viewers can write
 `!start South Park 29` in a Discord channel (see [below](#discord-start-command)), or you can use
 **Start a viewer at a season** on the series page in the web UI. Neither moves a viewer back to a
@@ -96,7 +100,9 @@ Nextarr syncs every 15 minutes. Webhooks make it react within seconds. The exact
 your token are shown on the Settings page.
 
 - **Tautulli:** Settings → Notification Agents → Webhook. URL `.../webhook/tautulli?token=…`,
-  method POST, trigger *Watched*, condition *Media Type is episode*.
+  method POST, triggers *Watched* and *Playback Start*, condition *Media Type is episode*. Give
+  Playback Start the JSON body `{"event": "play", "user": "{username}", "title": "{show_name}
+  {season_num00}x{episode_num00}"}` so the log tells starts and finished episodes apart.
 - **Sonarr:** Settings → Connect → Webhook. URL `.../webhook/sonarr?token=…`, method POST,
   trigger *On Series Add*.
 

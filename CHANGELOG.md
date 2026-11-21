@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.15
+
+- The next episodes are fetched when someone presses play, not only when they finish an episode.
+  Starting S01E01 fetches S01E02; starting any later episode fetches the next two. Add *Playback
+  Start* to the Tautulli webhook (README).
+- A viewer who started S01E01 without finishing it keeps S01E02 ready (was S01E02 and S01E03).
+
 ## 0.1.14
 
 - Missing episodes that aired more than 30 days ago are searched again every 3 days instead of every

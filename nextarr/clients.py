@@ -106,6 +106,11 @@ class Tautulli:
             raise ApiError(f"Tautulli {cmd}: {resp.get('message')}")
         return resp.get("data")
 
+    def playing_episodes(self):
+        """Episodes someone is watching right now (Tautulli's current activity)."""
+        d = self.call("get_activity") or {}
+        return [s for s in d.get("sessions", []) if s.get("media_type") == "episode"]
+
     def episode_history(self, after_date):
         rows, start = [], 0
         while True:

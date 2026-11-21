@@ -230,7 +230,9 @@ def make_handler(engine):
                     store.log(f"Sonarr: series added: {s.get('title')}", "info")
                     threading.Thread(target=self._series_added, args=(s, cfg), daemon=True).start()
             elif src == "tautulli":
-                store.log(f"Tautulli: watched {payload.get('title') or payload}", "info")
+                what = "started" if payload.get("event") == "play" else "watched"
+                who = f"{payload['user']} " if payload.get("user") else ""
+                store.log(f"Tautulli: {who}{what} {payload.get('title') or payload}", "info")
             engine.trigger()
             return self._json({"ok": True})
 

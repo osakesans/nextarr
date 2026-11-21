@@ -8,7 +8,8 @@ Plex, Overseerr and Discord as usual. Admins can copy this text into their own c
 To save space, the server does not keep every episode of every series.
 
 - Every series always has **S01E01**, so you can always try it.
-- When you watch an episode, the **next episodes are fetched for you** automatically.
+- When you press play, the **next episodes are fetched for you** automatically, so they are usually
+  ready when the current one ends. Trying S01E01 fetches S01E02; going on fetches two ahead.
 - Episodes everyone has finished are removed after a while. They come back if someone needs them.
 - If an episode isn't there yet, give it a little time. It is on its way.
 

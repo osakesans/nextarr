@@ -126,6 +126,23 @@ class Engine:
                 v["watched"][k] = max(v["watched"].get(k, 0), r.get("date") or 0)
                 if v["pos"] is None or k > v["pos"]:
                     v["pos"] = k
+        # Episodes being watched right now: the next ones are fetched at once, not only when this one
+        # is finished (Tautulli sends a "play" webhook, so the sync runs as soon as someone presses play).
+        try:
+            sessions = tautulli.playing_episodes()
+        except clients.ApiError as e:
+            store.log(f"Tautulli activity unavailable: {e}", "warning")
+            sessions = []
+        for s in sessions:
+            tvdb = rk_map.get(int(s.get("grandparent_rating_key") or 0)) or \
+                by_title.get(_norm(s.get("grandparent_title")))
+            if not tvdb or s.get("parent_media_index") in (None, "") or s.get("media_index") in (None, ""):
+                continue
+            name = s.get("user") or "?"
+            v = viewers.setdefault(tvdb, {}).setdefault(
+                name.lower(), {"name": name, "pos": None, "last": 0, "watched": {}, "requested": False})
+            v["last"] = max(v["last"], now)
+            v["playing"] = (int(s["parent_media_index"]), int(s["media_index"]))
         if overseerr:
             try:
                 for q in overseerr.tv_requests():
@@ -180,11 +197,20 @@ class Engine:
         for v in active:
             pos = _effective_pos(v, eps)
             positions.append(pos)
-            if pos is None:
+            if pos is None and not v["requested"] and v.get("start") is None:
+                # Tried S01E01 without finishing it: only the next episode is fetched. Watching on
+                # (or a request) gives the full window.
+                window = eps[:2]
+            elif pos is None:
                 window = eps[:1 + n]
             else:
                 i = sum(1 for e in eps if _key(e) <= pos)
                 window = eps[i:i + n]
+            playing = v.get("playing")
+            if playing and (pos is None or playing > pos):
+                # Pressed play: S01E01 fetches only the next episode, any later episode the next n.
+                i = sum(1 for e in eps if _key(e) <= playing)
+                window = window + [e for e in eps[i:i + (1 if playing == _key(first) else n)] if e not in window]
             keep.update(e["id"] for e in window)
             if window:
                 ends.append(_key(window[-1]))
