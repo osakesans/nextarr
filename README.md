@@ -143,7 +143,7 @@ screen. It uses the same bot and channel as `!start` and needs Radarr.
 
 | Setting | |
 | --- | --- |
-| `mustsee.collection` | Name of the collection (default `Must sees`) |
+| `mustsee.collection` | Name of the collection (default `Must see`) |
 | `mustsee.radarr_tag` | Tag for films that are on their way (default `mustsee`) |
 | `mustsee.quality_profile` | Radarr profile for new films; empty uses the one most of the library uses |
 | `mustsee.search_on_add` | `false` when another tool (such as Dubarr) starts the search for new films |
