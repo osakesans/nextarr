@@ -175,6 +175,8 @@ labels:
 
 Create a webhook in an admin channel and paste it under Settings → Notifications. Set
 *Public URL* to the address you reach Nextarr on, so the links in Discord work.
+Fill in *Local URL* too (for example `http://nextarr.lan`) to get both links in each message: one
+from anywhere and one for use at home.
 
 ## API
 
