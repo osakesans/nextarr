@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.14
+
+- Missing episodes that aired more than 30 days ago are searched again every 3 days instead of every
+  12 hours. The first search still happens at once, and newer episodes keep the 12-hour retry.
+
 ## 0.1.13
 
 - Only the newest approval can be answered. When a new cleanup needs approval, older approvals that

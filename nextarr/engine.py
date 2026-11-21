@@ -11,6 +11,11 @@ from . import clients, config, store
 
 DAY = 86400
 SEARCH_COOLDOWN = 12 * 3600
+# Episodes that aired long ago and still aren't found are searched again less often: the first search
+# happens at once, a new upload is picked up by Sonarr's RSS sync anyway, and asking the indexers the
+# same question twice a day only uses up API calls.
+OLD_EPISODE_AGE = 30 * DAY
+SEARCH_COOLDOWN_OLD = 3 * DAY
 
 # Rejections that only exist because we still have the file (or it is unmonitored).
 # A release rejected for these reasons alone could be downloaded again after deletion.
@@ -200,12 +205,14 @@ class Engine:
 
         for e in eps:
             k = _key(e)
-            aired = _ts(e.get("airDateUtc")) and _ts(e.get("airDateUtc")) <= now
+            air = _ts(e.get("airDateUtc"))
+            aired = air and air <= now
             if e["id"] in keep:
                 plan["keep"].append(_label(k))
                 if not e.get("monitored"):
                     plan["monitor_on"].append(e["id"])
-                if not e.get("hasFile") and aired and now - self._searched.get(e["id"], 0) > SEARCH_COOLDOWN:
+                cooldown = SEARCH_COOLDOWN_OLD if aired and now - air > OLD_EPISODE_AGE else SEARCH_COOLDOWN
+                if not e.get("hasFile") and aired and now - self._searched.get(e["id"], 0) > cooldown:
                     plan["search"].append(e["id"])
                 continue
             if e.get("monitored"):
