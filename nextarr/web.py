@@ -114,8 +114,9 @@ def make_handler(engine):
             host = urllib.parse.urlsplit(src).netloc.lower()
             mine = {(self.headers.get("Host") or "").lower(),
                     (self.headers.get("X-Forwarded-Host") or "").split(",")[0].strip().lower()}
-            pub = urllib.parse.urlsplit(config.load().get("public_url") or "").netloc.lower()
-            return host in ({pub} | mine) - {""}
+            c = config.load()
+            urls = {urllib.parse.urlsplit(c.get(k) or "").netloc.lower() for k in ("public_url", "local_url")}
+            return host in (urls | mine) - {""}
 
         def _authed(self, cfg):
             a = cfg["auth"]
@@ -473,7 +474,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                           "availability_recheck_days", "max_availability_checks_per_run"):
                     if f.get(k, "").strip().isdigit():
                         cfg[k] = int(f[k])
-                for k in ("exclude_tag", "public_url"):
+                for k in ("exclude_tag", "public_url", "local_url"):
                     cfg[k] = f.get(k, cfg[k]).strip()
                 if f.get("discord_webhook", "").strip():
                     cfg["discord_webhook"] = f["discord_webhook"].strip()
@@ -541,7 +542,8 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
 {secret('discord_bot.token', bool(c['discord_bot']['token']))}
 {txt('discord_bot.channel_id', c['discord_bot']['channel_id'], 'Channel for the !start command. Empty turns the command off')}
 {txt('discord_bot.language', c['discord_bot']['language'], 'Reply language: en or da')}
-{txt('public_url', c['public_url'], 'Address used in Discord links, e.g. https://nextarr.example.com')}</fieldset>
+{txt('public_url', c['public_url'], 'Address used in Discord links, e.g. https://nextarr.example.com')}
+{txt('local_url', c.get('local_url', ''), 'Optional home address, also put in Discord links, e.g. http://nextarr.lan')}</fieldset>
 <fieldset><legend>Login</legend>{box('auth.enabled', c['auth']['enabled'], 'Require login for the web UI')}
 {txt('auth.username', c['auth']['username'])}
 <label>Password</label><input type="password" name="auth.password" placeholder="{'stored, leave empty to keep' if c['auth']['password_hash'] else 'not set'}">

@@ -493,11 +493,21 @@ class Engine:
             token = secrets.token_urlsafe(16)
             aid = store.create_approval(token, ready, cfg["approval_expiry_days"])
             store.log(f"Cleanup of {len(ready)} files waits for approval #{aid}", "warning")
-            base = cfg["public_url"].rstrip("/")
+            # Only the newest plan can be approved: approving an older one deletes just the overlap
+            # with the current plan, and several open approvals for nearly the same files only confuse.
+            for old in pending:
+                if store.supersede_approval(old["id"]):
+                    store.log(f"Approval #{old['id']} replaced by #{aid} (newer plan)", "info")
+            path = f"/approvals/{aid}?token={token}"
+            public, local = cfg["public_url"].rstrip("/"), cfg.get("local_url", "").rstrip("/")
+            if public and local and public != local:  # both ways in: from anywhere and at home
+                links = f"\nFrom anywhere: {public}{path}\nAt home: {local}{path}"
+            else:
+                links = f" {public or local}{path}"
             series = sorted({c["title"] for c in ready})
             self._notify(cfg, (f"Nextarr wants to delete **{len(ready)} episodes** from {len(series)} series "
                                f"({', '.join(series[:8])}{' …' if len(series) > 8 else ''}).\n"
-                               f"Review, then Approve or Stop: {base}/approvals/{aid}?token={token}\n"
+                               f"Review, then Approve or Stop:{links}\n"
                                f"Nothing happens without an answer. Expires in {cfg['approval_expiry_days']} days."))
             return
         self._delete(sonarr, ready)

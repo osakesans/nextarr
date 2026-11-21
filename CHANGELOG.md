@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.13
+
+- Only the newest approval can be answered. When a new cleanup needs approval, older approvals that
+  are still waiting are marked expired, so the web UI and Discord show one task instead of several.
+- New optional `local_url`: Discord approval links then show both the public address and the home
+  address (Settings → Notifications).
+
 ## 0.1.12
 
 Fixes (must sees):

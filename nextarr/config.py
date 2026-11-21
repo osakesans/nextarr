@@ -35,6 +35,7 @@ DEFAULTS = {
     "discord_webhook": "",
     "discord_bot": {"token": "", "channel_id": "", "language": "en"},
     "public_url": "",
+    "local_url": "",
     # Must-see collection: the Discord server owner curates a Plex collection with !mustsee
     # search_on_add false: Radarr only adds the film, and another tool (e.g. Dubarr) starts the search
     "mustsee": {"enabled": False, "dry_run": True, "collection": "Must see", "radarr_tag": "mustsee",

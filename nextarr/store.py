@@ -173,6 +173,14 @@ def set_approval_status(aid, status):
         db().commit()
 
 
+def supersede_approval(aid):
+    """Mark a still pending approval as expired (a newer plan replaces it). False if it was already claimed."""
+    with _lock:
+        cur = db().execute("UPDATE approvals SET status='expired' WHERE id=? AND status='pending'", (aid,))
+        db().commit()
+        return cur.rowcount == 1
+
+
 def claim_approval(aid):
     """Move a pending approval to running. True only for the one caller that got it."""
     with _lock:
