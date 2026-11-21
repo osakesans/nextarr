@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.16
+
+- New `start_episodes` (default 1): how many episodes at the start of every series are always kept.
+  Plex fixes its play queue when play is pressed, so with 2 a new viewer's S01E01 goes on to S01E02.
+- Pressing play also fetches the next episodes when someone watches a series again from an earlier
+  episode.
+
 ## 0.1.15
 
 - The next episodes are fetched when someone presses play, not only when they finish an episode.

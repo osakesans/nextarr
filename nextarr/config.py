@@ -18,6 +18,8 @@ DEFAULTS = {
     "radarr": {"url": "http://radarr:7878", "api_key": ""},
     # Rules
     "episodes_ahead": 2,
+    # Episodes always kept at the start of every series, so a new viewer's first play continues by itself
+    "start_episodes": 1,
     "active_days": 120,
     "delete_grace_days": 14,
     "exclude_tag": "keep",

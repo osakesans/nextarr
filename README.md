@@ -34,6 +34,10 @@ lowest season they asked for, so a request for season 29 gives S29E01 + S29E02. 
 counts while it is newer than the last episode the user finished, and never moves them back to a
 season they have already reached.
 
+Every series keeps its first episode, or the first `start_episodes` episodes. Plex builds its play
+queue when play is pressed, so an episode that arrives during playback is not played next by itself;
+with `start_episodes: 2` a new viewer goes on from S01E01 to S01E02 without waiting.
+
 Pressing play also counts: when someone starts S01E01, the next episode is fetched at once, and
 when they start any later episode, the next two are. So the next episodes are usually ready by the
 time the current one ends. A user who only tried S01E01 keeps S01E02 ready, not more.

@@ -192,7 +192,9 @@ class Engine:
         plan["episodes"] = len(eps)
         plan["files"] = sum(1 for e in eps if e.get("hasFile"))
         first = eps[0]
-        keep = {first["id"]}
+        # The first episodes are always kept. Plex builds its play queue when play is pressed, so an
+        # episode fetched during playback is not played next on its own; S01E02 must already be there.
+        keep = {e["id"] for e in eps[:max(1, int(cfg.get("start_episodes", 1)))]}
         ends, next_seasons, positions = [], set(), []
         for v in active:
             pos = _effective_pos(v, eps)
@@ -207,8 +209,9 @@ class Engine:
                 i = sum(1 for e in eps if _key(e) <= pos)
                 window = eps[i:i + n]
             playing = v.get("playing")
-            if playing and (pos is None or playing > pos):
-                # Pressed play: S01E01 fetches only the next episode, any later episode the next n.
+            if playing:
+                # Pressed play (also when watching again from an earlier episode): S01E01 fetches only
+                # the next episode, any later episode the next n.
                 i = sum(1 for e in eps if _key(e) <= playing)
                 window = window + [e for e in eps[i:i + (1 if playing == _key(first) else n)] if e not in window]
             keep.update(e["id"] for e in window)

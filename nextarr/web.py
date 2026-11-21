@@ -471,7 +471,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                         v = f.get(f"{svc}.{fld}", "").strip()
                         if fld == "url" or v:  # empty secret field = keep the stored one
                             cfg[svc][fld] = v
-                for k in ("episodes_ahead", "active_days", "delete_grace_days", "sync_interval_minutes",
+                for k in ("episodes_ahead", "start_episodes", "active_days", "delete_grace_days", "sync_interval_minutes",
                           "cleanup_hour", "approval_threshold", "approval_expiry_days",
                           "availability_recheck_days", "max_availability_checks_per_run"):
                     if f.get(k, "").strip().isdigit():
@@ -524,6 +524,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
 <div class="card"><fieldset><legend>Mode</legend>{box('dry_run', c['dry_run'], 'Dry run: only log what would happen')}</fieldset>
 <fieldset><legend>Rules</legend>
 {txt('episodes_ahead', c['episodes_ahead'], 'Episodes kept ready after the last watched one, per viewer', 'number')}
+{txt('start_episodes', c['start_episodes'], 'Episodes always kept at the start of every series (2 lets a new viewer go on to S01E02 by itself)', 'number')}
 {txt('active_days', c['active_days'], 'A viewer counts as active this many days after their last activity', 'number')}
 {txt('delete_grace_days', c['delete_grace_days'], 'Wait this many days before deleting a watched episode', 'number')}
 {txt('exclude_tag', c['exclude_tag'], 'Sonarr tag that excludes a series completely')}
