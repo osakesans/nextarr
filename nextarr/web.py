@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import html
+import http.cookies
 import json
 import os
 import secrets
@@ -118,9 +119,65 @@ def make_handler(engine):
             urls = {urllib.parse.urlsplit(c.get(k) or "").netloc.lower() for k in ("public_url", "local_url")}
             return host in (urls | mine) - {""}
 
+        # ----- login -----
+        # A login page with a remembered session cookie, so password managers can fill it in.
+        # Basic auth is still accepted for scripts. Changing the password ends all sessions.
+        SESSION_DAYS = 30
+
+        def _session_sig(self, cfg, user, exp):
+            key = hashlib.sha256((cfg["webhook_token"] + cfg["auth"]["password_hash"]).encode()).digest()
+            return hmac.new(key, f"{user}|{exp}".encode(), hashlib.sha256).hexdigest()
+
+        def _session_ok(self, cfg):
+            try:
+                c = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
+                exp, sig = c["nextarr_session"].value.split(".", 1)
+                return int(exp) > time.time() and hmac.compare_digest(
+                    sig, self._session_sig(cfg, cfg["auth"].get("username", ""), int(exp)))
+            except (KeyError, ValueError, http.cookies.CookieError):
+                return False
+
+        def _session_cookie(self, value, max_age):
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else ""
+            return f"nextarr_session={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+
+        def _need_login(self, method, path_and_query):
+            if method == "GET":
+                return self._redirect("/login?next=" + urllib.parse.quote(path_and_query, safe=""))
+            return self._send(401, "Login required. Log in at /login and try again.")
+
+        def _login(self, method, q, cfg):
+            a = cfg["auth"]
+            nxt = q.get("next", "/")
+            if not nxt.startswith("/") or nxt.startswith("//"):
+                nxt = "/"
+            msg = ""
+            if method == "POST":
+                f = self._form()
+                nxt = f.get("next", "/") if f.get("next", "/").startswith("/") and not f.get("next", "").startswith("//") else "/"
+                if hmac.compare_digest(f.get("username", ""), a.get("username", "")) and \
+                        _check_pw(f.get("password", ""), a.get("password_hash", "")):
+                    exp = int(time.time()) + self.SESSION_DAYS * 86400
+                    cookie = self._session_cookie(f"{exp}.{self._session_sig(cfg, a['username'], exp)}",
+                                                  self.SESSION_DAYS * 86400)
+                    return self._send(303, "", extra={"Location": nxt, "Set-Cookie": cookie})
+                time.sleep(1)  # slows down guessing
+                msg = '<p class="t-error">Wrong user name or password.</p>'
+            return self._send(200, f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Nextarr · Log in</title>
+<style>{CSS}</style></head><body><header><b>Nextarr</b></header><main style="max-width:380px">
+<div class="card"><h2>Log in</h2>{msg}
+<form method="post" action="/login"><input type="hidden" name="next" value="{E(nxt)}">
+<label for="username">User name</label><input type="text" id="username" name="username" autocomplete="username" autofocus>
+<label for="password">Password</label><input type="password" id="password" name="password" autocomplete="current-password">
+<p><button type="submit">Log in</button></p></form>
+<small>You stay logged in on this device for {self.SESSION_DAYS} days.</small></div></main></body></html>""")
+
         def _authed(self, cfg):
             a = cfg["auth"]
             if not a.get("enabled") or not a.get("password_hash"):
+                return True
+            if self._session_ok(cfg):
                 return True
             h = self.headers.get("Authorization", "")
             if h.startswith("Basic "):
@@ -137,6 +194,8 @@ def make_handler(engine):
             nav = "".join(f'<a href="{h}" class="{"on" if active == h else ""}">{n}</a>'
                           for h, n in [("/", "Overview"), ("/series", "Series"), ("/cleanup", "Cleanup"),
                                        ("/log", "Log"), ("/settings", "Settings")])
+            if cfg["auth"].get("enabled") and cfg["auth"].get("password_hash"):
+                nav += '<a href="/logout" style="margin-left:auto">Log out</a>'
             banner = ""
             if not engine.configured(cfg):
                 banner += ('<div class="banner"><b>Welcome to Nextarr.</b> Connect Sonarr and Tautulli under '
@@ -178,10 +237,14 @@ def make_handler(engine):
                     return self._send(403, "This form was sent from another site. Nothing was done.")
                 if path == "/api/status":
                     return self._json(self._status())
+                if path == "/login":
+                    return self._login(method, q, cfg)
+                if path == "/logout":
+                    return self._send(303, "", extra={"Location": "/login", "Set-Cookie": self._session_cookie("", 0)})
                 if path.startswith("/approvals/") and q.get("token"):
                     return self._approval_link(path, q)
                 if not self._authed(cfg):
-                    return self._send(401, "Login required", extra={"WWW-Authenticate": 'Basic realm="Nextarr"'})
+                    return self._need_login(method, self.path)
                 if path == "/":
                     return self._overview()
                 if path == "/series":
@@ -411,7 +474,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
             if not a or not hmac.compare_digest(q.get("token", ""), a["token"]):
                 return self._send(403, "Invalid link")
             if not self._authed(config.load()):
-                return self._send(401, "Login required", extra={"WWW-Authenticate": 'Basic realm="Nextarr"'})
+                return self._need_login(self.command, self.path)
             return self._approval_page(aid, self.command)
 
         def _log(self, level):

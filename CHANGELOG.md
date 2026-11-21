@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.17
+
+- Login page instead of the browser's login box, so password managers can fill it in. You stay
+  logged in for 30 days on each device (session cookie); changing the password logs everyone out.
+  Log out from the top bar. Basic auth still works for scripts, and approval links from Discord
+  lead to the login page and back.
+
 ## 0.1.16
 
 - New `start_episodes` (default 1): how many episodes at the start of every series are always kept.
