@@ -585,8 +585,16 @@ class Engine:
         if config.paused():
             store.log("PAUSE file present: cleanup skipped", "warning")
             return
-        sonarr = self._clients(cfg)[0]
         now = time.time()
+        # Only delete from a fresh plan: if the last sync failed (Tautulli, Sonarr or Plex down) the plan
+        # still holds old viewer positions, and episodes someone has reached since could be deleted.
+        max_age = 2 * int(cfg["sync_interval_minutes"]) * 60 + 600
+        age = now - (self.summary.get("last_sync") or 0)
+        if self.last_error or not self.plans or age > max_age:
+            why = f"last sync failed ({self.last_error})" if self.last_error else f"plan is {int(age // 60)} min old"
+            store.log(f"Cleanup skipped: {why}. Nothing deleted; tried again after the next sync.", "warning")
+            return
+        sonarr = self._clients(cfg)[0]
         store.kv_set("last_cleanup", now)
         cands = [dict(d, series_id=p["id"], title=p["title"])
                  for p in self.plans.values() for d in p["delete"]]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20
+
+- The nightly cleanup only deletes from a fresh plan. If the last sync failed (Tautulli, Sonarr or
+  Plex down) or the plan is older than two sync intervals, it is skipped and tried again after the
+  next sync, so episodes a viewer has reached since are never deleted from old positions.
+
 ## 0.1.19
 
 - New seasons: a viewer who has seen everything that had aired is remembered as waiting for more
