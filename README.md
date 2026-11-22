@@ -67,6 +67,13 @@ episodes ahead of everyone are deleted unless they are in the season someone is 
   If none is usable, the series is marked *hard to find* and nothing in it is deleted.
 - Deletions go through Sonarr, so Sonarr's recycle bin applies.
 - A file named `PAUSE` in the config folder stops all activity.
+- **Login (optional):** turn it on under Settings → Login. The login page works with password
+  managers, and you stay logged in for 30 days per device; a new password logs everyone out. Basic
+  auth still works for scripts. If Nextarr is already behind a login (for example Cloudflare Access)
+  and only trusted devices reach it at home, you can leave it off. Approval links carry their own
+  one-time token either way.
+- **Deletes one series at a time:** Sonarr's bulk delete uses the folder of the first file's series
+  for every file in the request, so Nextarr sends one request per series (fixed in 0.1.18).
 - Only the Python standard library. The image is pinned to an exact Python version and digest.
 
 ## Install
