@@ -549,16 +549,20 @@ class Engine:
         self._delete(sonarr, ready)
 
     def _delete(self, sonarr, items):
-        by_file = {}
+        # Sonarr's bulk delete looks up the series folder of the FIRST file only and uses it for the
+        # whole request. Files from other series are then not found on disk: Sonarr drops the record,
+        # leaves the file, and the next disk scan imports it again. So send one request per series.
+        by_series = {}
         for c in items:  # one file can hold several episodes
-            by_file.setdefault(c["file_id"], []).append(c)
-        ids = list(by_file)
-        for i in range(0, len(ids), 50):
-            chunk = ids[i:i + 50]
-            sonarr.send("DELETE", "/episodefile/bulk", {"episodeFileIds": chunk}, timeout=600)
-            for fid in chunk:
-                for c in by_file[fid]:
-                    store.log(f"Deleted {c['title']} {c['label']} ({c['reason']})", "delete")
+            by_series.setdefault(c["series_id"], {}).setdefault(c["file_id"], []).append(c)
+        for by_file in by_series.values():
+            ids = list(by_file)
+            for i in range(0, len(ids), 50):
+                chunk = ids[i:i + 50]
+                sonarr.send("DELETE", "/episodefile/bulk", {"episodeFileIds": chunk}, timeout=600)
+                for fid in chunk:
+                    for c in by_file[fid]:
+                        store.log(f"Deleted {c['title']} {c['label']} ({c['reason']})", "delete")
 
     def approval_blocked(self, cfg=None):
         """Why an approval cannot be carried out right now, or None."""

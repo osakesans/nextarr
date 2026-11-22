@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.18
+
+- Fix: deleting files from several series at once only removed the files of the first series.
+  Sonarr's bulk delete uses the folder of the first file's series for every file in the request,
+  so files from the other series were not found on disk: Sonarr dropped its record, the file
+  stayed, and the next disk scan imported it again (and Nextarr "deleted" it again next time).
+  Deletes are now sent one series at a time.
+
 ## 0.1.17
 
 - Login page instead of the browser's login box, so password managers can fill it in. You stay
