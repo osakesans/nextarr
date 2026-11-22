@@ -31,6 +31,8 @@ def db():
         CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS viewer_starts(tvdb_id INTEGER, user TEXT, name TEXT, season INTEGER, ts REAL,
             PRIMARY KEY(tvdb_id, user));
+        CREATE TABLE IF NOT EXISTS waiting(tvdb_id INTEGER, user TEXT, name TEXT, season INTEGER,
+            episode INTEGER, ts REAL, notified INTEGER DEFAULT 0, PRIMARY KEY(tvdb_id, user));
         """)
     return _conn
 
@@ -88,6 +90,35 @@ def set_viewer_start(tvdb_id, name, season):
 def clear_viewer_start(tvdb_id, user):
     with _lock:
         db().execute("DELETE FROM viewer_starts WHERE tvdb_id=? AND user=?", (tvdb_id, user.lower()))
+        db().commit()
+
+
+def waiting():
+    """Viewers who have seen everything that had aired and wait for more: (tvdb id, user) -> row."""
+    with _lock:
+        return {(r["tvdb_id"], r["user"]): dict(r) for r in db().execute("SELECT * FROM waiting")}
+
+
+def set_waiting(tvdb_id, name, pos, ts):
+    """Remember where a viewer stopped. A new position starts over without a sent notification."""
+    with _lock:
+        db().execute("""INSERT INTO waiting VALUES(?,?,?,?,?,?,0)
+            ON CONFLICT(tvdb_id, user) DO UPDATE SET name=excluded.name, ts=excluded.ts,
+              notified=CASE WHEN season=excluded.season AND episode=excluded.episode THEN notified ELSE 0 END,
+              season=excluded.season, episode=excluded.episode""",
+                     (tvdb_id, name.lower(), name, pos[0], pos[1], ts))
+        db().commit()
+
+
+def clear_waiting(tvdb_id, user):
+    with _lock:
+        db().execute("DELETE FROM waiting WHERE tvdb_id=? AND user=?", (tvdb_id, user.lower()))
+        db().commit()
+
+
+def mark_waiting_notified(tvdb_id, user, season):
+    with _lock:
+        db().execute("UPDATE waiting SET notified=? WHERE tvdb_id=? AND user=?", (season, tvdb_id, user.lower()))
         db().commit()
 
 

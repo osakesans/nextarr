@@ -76,6 +76,26 @@ def _effective_pos(v, eps):
     return (start, 0)
 
 
+def _waiting_for_more(series, eps, v):
+    """True when the viewer had seen everything that had aired when they last watched: the next
+    episode came out later, has no air date yet, or (for a series that is not ended) does not exist."""
+    if v["pos"] is None:
+        return False
+    nxt = next((e for e in eps if _key(e) > v["pos"]), None)
+    if nxt is None:
+        return series.get("status") != "ended"
+    air = _ts(nxt.get("airDateUtc"))
+    return not air or air > v["last"]
+
+
+NEW_SEASON_TEXT = {
+    "en": "📺 New season on Plex: **{title}** season {season} is ready. Episode 1 is there now, "
+          "and the next ones are fetched as you watch. ({who})",
+    "da": "📺 Ny sæson på Plex: **{title}** sæson {season} er klar. Afsnit 1 ligger klar nu, "
+          "og de næste hentes, mens du ser. ({who})",
+}
+
+
 class Engine:
     def __init__(self):
         self.lock = threading.Lock()
@@ -188,7 +208,8 @@ class Engine:
         n = int(cfg["episodes_ahead"])
         grace = cfg["delete_grace_days"] * DAY
         all_v = list(viewers.values())
-        active = [v for v in all_v if v["last"] >= now - cfg["active_days"] * DAY]
+        # A viewer waiting for the next season stays a viewer while they wait (new_season_wait_days)
+        active = [v for v in all_v if v["last"] >= now - cfg["active_days"] * DAY or v.get("waiting")]
         plan["episodes"] = len(eps)
         plan["files"] = sum(1 for e in eps if e.get("hasFile"))
         first = eps[0]
@@ -222,7 +243,7 @@ class Engine:
                 ends.append(pos)
             plan["viewers"].append({"name": v["name"], "pos": _label(v["pos"]),
                                     "next": [_label(_key(e)) for e in window],
-                                    "requested": v["requested"],
+                                    "requested": v["requested"], "waiting": bool(v.get("waiting")),
                                     "start": v.get("start") if pos != v["pos"] else None,
                                     "last": v["last"]})
         plan["inactive_viewers"] = [v["name"] for v in all_v if v not in active]
@@ -337,6 +358,8 @@ class Engine:
         plans, dry = {}, cfg["dry_run"]
         self._searched = store.search_times()
         episode_cache = {s["id"]: sonarr.episodes(s["id"], with_files=True) for s in series_list}
+        waiting = self._load_waiting(cfg, series_list, episode_cache, viewers, tautulli, plex, now)
+        notices = {}
         if not dry and not store.kv_get("monitor_backup"):
             # First live run: remember how Sonarr was set up before Nextarr changes anything.
             self._write_backup(series_list, episode_cache)
@@ -346,6 +369,8 @@ class Engine:
             eps = episode_cache[s["id"]]
             p = self.plan_series(cfg, s, eps, viewers.get(s["tvdbId"], {}), now, tag_id, unavailable)
             plans[s["id"]] = p
+            if p["status"] in ("managed", "hard to find"):
+                self._track_waiting(cfg, s, eps, viewers.get(s["tvdbId"], {}), waiting, now, notices)
             totals["series"] += 1
             if p["status"] in ("managed", "hard to find"):
                 totals["managed"] += 1
@@ -385,11 +410,94 @@ class Engine:
             self._searched.update(dict.fromkeys(p["search"], now))
             store.log(f"{s['title']}: {', '.join(changes)}", "action")
         self.plans = plans
+        self._notify_new_seasons(cfg, notices, overseerr, dry)
         self.summary = {"last_sync": now, "reason": reason, "dry_run": dry, **totals,
                         "unmatched": sorted(x for x in unmatched if x)[:50],
                         "pending_approvals": store.count_approvals("pending")}
         store.kv_set("summary", self.summary)
         store.kv_set("heartbeat", now)
+
+    # ---------- new seasons ----------
+    def _load_waiting(self, cfg, series_list, episode_cache, viewers, tautulli, plex, now):
+        """Read the viewers who wait for more and put those who are no longer active back in as viewers."""
+        wait_days = int(cfg.get("new_season_wait_days", 365))
+        active_cut = now - cfg["active_days"] * DAY
+        if not store.kv_get("waiting_backfill") and wait_days > cfg["active_days"]:
+            # Once: viewers who stopped before Nextarr remembered them, from the longer history
+            old, _ = self._viewers(dict(cfg, active_days=wait_days), series_list, tautulli, plex, None, now)
+            by_tvdb = {s["tvdbId"]: s for s in series_list}
+            n = 0
+            for tvdb, vs in old.items():
+                s = by_tvdb.get(tvdb)
+                if not s:
+                    continue
+                eps = sorted((e for e in episode_cache[s["id"]] if cfg["include_specials"] or e["seasonNumber"] > 0), key=_key)
+                for v in vs.values():
+                    if v["last"] < active_cut and _waiting_for_more(s, eps, v):
+                        store.set_waiting(tvdb, v["name"], v["pos"], v["last"])
+                        n += 1
+            store.kv_set("waiting_backfill", now)
+            store.log(f"New seasons: {n} earlier viewers wait for more episodes", "info")
+        waiting = store.waiting()
+        for (tvdb, user), w in list(waiting.items()):
+            if w["ts"] < now - wait_days * DAY:
+                store.clear_waiting(tvdb, user)
+                del waiting[(tvdb, user)]
+                continue
+            vs = viewers.setdefault(tvdb, {})
+            if user not in vs:
+                vs[user] = {"name": w["name"], "pos": (w["season"], w["episode"]), "last": w["ts"],
+                            "watched": {}, "requested": False, "waiting": True}
+        return waiting
+
+    def _track_waiting(self, cfg, series, episodes, viewers, waiting, now, notices):
+        """Remember active viewers who have seen all that had aired, and find the ones whose next
+        season now has its first episode on Plex."""
+        eps = sorted((e for e in episodes if cfg["include_specials"] or e["seasonNumber"] > 0), key=_key)
+        tvdb = series["tvdbId"]
+        for user, v in viewers.items():
+            if v.get("waiting") or v["pos"] is None or v["last"] < now - cfg["active_days"] * DAY:
+                continue
+            rec = waiting.get((tvdb, user))
+            same = rec is not None and (rec["season"], rec["episode"]) == v["pos"]
+            if _waiting_for_more(series, eps, v):
+                if not same or rec["ts"] != v["last"]:
+                    store.set_waiting(tvdb, v["name"], v["pos"], v["last"])
+                    waiting[(tvdb, user)] = {"tvdb_id": tvdb, "user": user, "name": v["name"],
+                                             "season": v["pos"][0], "episode": v["pos"][1], "ts": v["last"],
+                                             "notified": rec["notified"] if same else 0}
+            elif rec is not None and v["pos"] > (rec["season"], rec["episode"]):
+                store.clear_waiting(tvdb, user)  # watching on: no longer waiting
+                del waiting[(tvdb, user)]
+        for (t, user), w in waiting.items():
+            if t != tvdb:
+                continue
+            nxt = next((e for e in eps if _key(e) > (w["season"], w["episode"])), None)
+            if nxt and nxt["seasonNumber"] > w["season"] and nxt.get("hasFile") \
+                    and (w["notified"] or 0) < nxt["seasonNumber"]:
+                notices.setdefault((series["title"], nxt["seasonNumber"]), []).append(w)
+
+    def _notify_new_seasons(self, cfg, notices, overseerr, dry):
+        if not notices:
+            return
+        if dry:
+            for (title, season), ws in notices.items():
+                store.log(f"[dry run] would tell {', '.join(w['name'] for w in ws)}: {title} season {season} is on Plex", "plan")
+            return
+        mentions = {}
+        if cfg.get("new_season_notify", True) and overseerr:
+            try:
+                mentions = {name.lower(): did for did, name in overseerr.users_by_discord().items()}
+            except clients.ApiError:
+                pass
+        text = NEW_SEASON_TEXT.get(cfg["discord_bot"].get("language"), NEW_SEASON_TEXT["en"])
+        for (title, season), ws in sorted(notices.items()):
+            who = ", ".join(f"<@{mentions[w['user']]}>" if w["user"] in mentions else w["name"] for w in ws)
+            if cfg.get("new_season_notify", True):
+                self._notify(cfg, text.format(title=title, season=season, who=who))
+            store.log(f"New season: {title} season {season} is on Plex for {', '.join(w['name'] for w in ws)}", "action")
+            for w in ws:
+                store.mark_waiting_notified(w["tvdb_id"], w["user"], season)
 
     # ---------- availability check without deleting ----------
     def check_availability(self, limit):

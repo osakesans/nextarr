@@ -23,6 +23,7 @@ or deleted until you turn dry run off in the web UI.
 | --- | --- |
 | Episodes kept ahead of each viewer | 2 |
 | A viewer is active for | 120 days after their last activity |
+| A viewer who has seen all that had aired waits for more | 365 days (`new_season_wait_days`) |
 | Delete watched episodes after | 14 days |
 | Specials (season 0) | ignored |
 | Season packs | kept while someone watches that season |
@@ -41,6 +42,14 @@ with `start_episodes: 2` a new viewer goes on from S01E01 to S01E02 without wait
 Pressing play also counts: when someone starts S01E01, the next episode is fetched at once, and
 when they start any later episode, the next two are. So the next episodes are usually ready by the
 time the current one ends. A user who only tried S01E01 keeps S01E02 ready, not more.
+
+A viewer who has seen everything that had aired (the next episode came out after they stopped, or
+does not exist yet) is remembered as waiting for more. They stay a viewer for `new_season_wait_days`
+(365) even when they are no longer active, so when the next season comes, even half a year later,
+its first episodes are fetched for them. When the first episode of that season is on Plex, Discord
+says so (`new_season_notify`), with a mention for users who have their Discord ID in Overseerr. The
+message uses the Discord bot's language. The first time, Nextarr looks back over the longer history
+once to find viewers who stopped before this existed.
 
 Overseerr refuses seasons that are already partly available. For those, viewers can write
 `!start South Park 29` in a Discord channel (see [below](#discord-start-command)), or you can use

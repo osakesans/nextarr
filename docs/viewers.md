@@ -12,6 +12,8 @@ To save space, the server does not keep every episode of every series.
   ready when the current one ends. Trying S01E01 fetches S01E02; going on fetches two ahead.
 - Episodes everyone has finished are removed after a while. They come back if someone needs them.
 - If an episode isn't there yet, give it a little time. It is on its way.
+- Finished everything that is out? The **next season is fetched by itself** when it comes, even if
+  that is many months later, and Discord tells you when its first episode is on Plex.
 
 ## Starting a series
 

@@ -365,7 +365,7 @@ def make_handler(engine):
             p = engine.plans.get(sid)
             if not p:
                 return self._send(404, "Unknown series")
-            vrows = "".join(f'<tr><td>{E(v["name"])}</td><td>{v["pos"]}</td><td>{", ".join(v["next"])}</td>'
+            vrows = "".join(f'<tr><td>{E(v["name"])}</td><td>{v["pos"]}{" (waiting for more)" if v.get("waiting") else ""}</td><td>{", ".join(v["next"])}</td>'
                             f'<td>{"yes" if v["requested"] else ""}</td>'
                             f'<td>{("season " + str(v["start"])) if v.get("start") else ""}</td>'
                             f'<td>{_ago(v["last"])}</td></tr>'
@@ -535,7 +535,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                         if fld == "url" or v:  # empty secret field = keep the stored one
                             cfg[svc][fld] = v
                 for k in ("episodes_ahead", "start_episodes", "active_days", "delete_grace_days", "sync_interval_minutes",
-                          "cleanup_hour", "approval_threshold", "approval_expiry_days",
+                          "cleanup_hour", "approval_threshold", "approval_expiry_days", "new_season_wait_days",
                           "availability_recheck_days", "max_availability_checks_per_run"):
                     if f.get(k, "").strip().isdigit():
                         cfg[k] = int(f[k])
@@ -549,7 +549,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                     cfg["discord_bot"]["token"] = f["discord_bot.token"].strip()
                 cfg["discord_bot"]["channel_id"] = f.get("discord_bot.channel_id", cfg["discord_bot"]["channel_id"]).strip()
                 cfg["discord_bot"]["language"] = f.get("discord_bot.language", cfg["discord_bot"]["language"]).strip() or "en"
-                for k in ("dry_run", "include_specials", "availability_check"):
+                for k in ("dry_run", "include_specials", "availability_check", "new_season_notify"):
                     cfg[k] = k in f
                 cfg["plex"]["verify_ssl"] = "plex.verify_ssl" in f
                 cfg["auth"]["enabled"] = "auth.enabled" in f
@@ -589,6 +589,8 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
 {txt('episodes_ahead', c['episodes_ahead'], 'Episodes kept ready after the last watched one, per viewer', 'number')}
 {txt('start_episodes', c['start_episodes'], 'Episodes always kept at the start of every series (2 lets a new viewer go on to S01E02 by itself)', 'number')}
 {txt('active_days', c['active_days'], 'A viewer counts as active this many days after their last activity', 'number')}
+{txt('new_season_wait_days', c['new_season_wait_days'], 'A viewer who has seen everything that had aired waits this many days for the next season (it is fetched when it comes)', 'number')}
+{box('new_season_notify', c['new_season_notify'], 'Tell them on Discord when the first episode of their next season is on Plex')}
 {txt('delete_grace_days', c['delete_grace_days'], 'Wait this many days before deleting a watched episode', 'number')}
 {txt('exclude_tag', c['exclude_tag'], 'Sonarr tag that excludes a series completely')}
 {box('include_specials', c['include_specials'], 'Include specials (season 0)')}</fieldset>

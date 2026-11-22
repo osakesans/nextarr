@@ -21,6 +21,10 @@ DEFAULTS = {
     # Episodes always kept at the start of every series, so a new viewer's first play continues by itself
     "start_episodes": 1,
     "active_days": 120,
+    # A viewer who has seen everything that had aired stays a viewer this long, so the next season is
+    # fetched when it comes, even half a year later; Discord says when its first episode is on Plex.
+    "new_season_wait_days": 365,
+    "new_season_notify": True,
     "delete_grace_days": 14,
     "exclude_tag": "keep",
     "include_specials": False,

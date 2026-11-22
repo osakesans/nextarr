@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.19
+
+- New seasons: a viewer who has seen everything that had aired is remembered as waiting for more
+  and stays a viewer for `new_season_wait_days` (365), also after `active_days`. When the next season
+  comes, its first episodes are fetched, and Discord says when the first one is on Plex
+  (`new_season_notify`, in the Discord bot's language, with a mention when Overseerr knows the user's
+  Discord ID). The first run looks back over the longer history once. The series page marks these
+  viewers "waiting for more".
+
 ## 0.1.18
 
 - Fix: deleting files from several series at once only removed the files of the first series.
