@@ -122,6 +122,19 @@ def mark_waiting_notified(tvdb_id, user, season):
         db().commit()
 
 
+def deleted_before(ts):
+    """(series title, SxxEyy) of every episode logged as deleted before ts."""
+    import re
+    with _lock:
+        rows = db().execute("SELECT msg FROM log WHERE level='delete' AND ts<?", (ts,)).fetchall()
+    out = set()
+    for (m,) in rows:
+        hit = re.match(r"Deleted (.+) (S\d+E\d+) \(", m)
+        if hit:
+            out.add((hit.group(1), hit.group(2)))
+    return out
+
+
 def search_times():
     """episode id -> time of the last search Nextarr started for it."""
     with _lock:

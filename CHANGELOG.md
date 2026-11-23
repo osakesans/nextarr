@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.22
+
+- Files left on disk by the bulk delete bug (fixed in 0.1.18) are no longer protected by a fresh delete
+  grace period. The disk scan imported them again with a new date; episodes Nextarr had logged as
+  deleted before the fix count as old files again. The grace period after the last watch still applies.
+
 ## 0.1.21
 
 - Error messages never contain a webhook's key: Discord keeps it in the URL path, so a failed

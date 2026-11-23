@@ -15,6 +15,10 @@ SEARCH_COOLDOWN = 12 * 3600
 # happens at once, a new upload is picked up by Sonarr's RSS sync anyway, and asking the indexers the
 # same question twice a day only uses up API calls.
 OLD_EPISODE_AGE = 30 * DAY
+# Before 0.1.18 (deployed 2026-11-22 ~20:20), Sonarr's bulk delete left the files of every series but the
+# first on disk; the next disk scan imported them again with a new date, so they got a fresh delete grace
+# period. Files Nextarr had already deleted before this moment are treated as old again.
+BULK_DELETE_FIX = dt.datetime(2026, 11, 22, 21, 0, tzinfo=dt.timezone(dt.timedelta(hours=1))).timestamp()
 SEARCH_COOLDOWN_OLD = 3 * DAY
 
 # Rejections that only exist because we still have the file (or it is unmonitored).
@@ -106,6 +110,7 @@ class Engine:
         self._wake = threading.Event()
         self._last_plan_msg = {}  # series id -> last dry-run message, to log changes only
         self._searched = {}       # episode id -> last search time, read once per sync
+        self._reimported = set()  # (series title, label) deleted before BULK_DELETE_FIX: no new grace
 
     # ---------- clients ----------
     def _clients(self, cfg):
@@ -270,6 +275,8 @@ class Engine:
             if not e.get("hasFile") or e["id"] == first["id"]:
                 continue
             added = _ts((e.get("episodeFile") or {}).get("dateAdded"))
+            if (series["title"], _label(k)) in self._reimported:
+                added = 0   # left on disk by the old bulk delete bug and imported again: not a new file
             reason = None
             if not active:
                 if now - last_activity >= grace and now - added >= grace:
@@ -357,6 +364,7 @@ class Engine:
         unavailable = store.unavailable_series()
         plans, dry = {}, cfg["dry_run"]
         self._searched = store.search_times()
+        self._reimported = store.deleted_before(BULK_DELETE_FIX)
         episode_cache = {s["id"]: sonarr.episodes(s["id"], with_files=True) for s in series_list}
         waiting = self._load_waiting(cfg, series_list, episode_cache, viewers, tautulli, plex, now)
         notices = {}
