@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.21
+
+- Error messages never contain a webhook's key: Discord keeps it in the URL path, so a failed
+  notification (HTTP 429 or 5xx) used to write the whole webhook URL to the log.
+
 ## 0.1.20
 
 - The nightly cleanup only deletes from a fresh plan. If the last sync failed (Tautulli, Sonarr or

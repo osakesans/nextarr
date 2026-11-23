@@ -14,6 +14,14 @@ class ApiError(Exception):
     pass
 
 
+def _safe_url(url):
+    """The URL for error messages: no query string, and no path for webhooks (Discord's key is in the path)."""
+    base = url.split("?")[0]
+    if "/webhooks/" in base:
+        return base.split("/webhooks/")[0] + "/webhooks/…"
+    return base
+
+
 def _request(method, url, headers=None, body=None, timeout=60, verify=True):
     data = json.dumps(body).encode() if body is not None else None
     h = {"Accept": "application/json", "User-Agent": UA}
@@ -28,9 +36,9 @@ def _request(method, url, headers=None, body=None, timeout=60, verify=True):
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
         detail = e.read()[:300].decode(errors="replace")
-        raise ApiError(f"{method} {url.split('?')[0]} -> HTTP {e.code}: {detail}") from None
+        raise ApiError(f"{method} {_safe_url(url)} -> HTTP {e.code}: {detail}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise ApiError(f"{method} {url.split('?')[0]} -> {e}") from None
+        raise ApiError(f"{method} {_safe_url(url)} -> {e}") from None
 
 
 class Sonarr:
