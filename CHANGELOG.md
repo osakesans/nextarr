@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.23
+
+- New Discord command `!highres <film> [year]` (also `!4k`): a film that is already in Plex is fetched
+  again in 4K. The film moves in Radarr to the 4K profile for its kind (`highres.profiles`, so a dubbed
+  children's film keeps its language rules), Radarr searches, and the channel is told when the 4K file
+  is in. The old file stays until then. `!highres list` shows what is on its way. Anyone with a Plex
+  user can ask. Off by default (`highres.enabled`), with its own dry run.
+
 ## 0.1.22
 
 - Files left on disk by the bulk delete bug (fixed in 0.1.18) are no longer protected by a fresh delete

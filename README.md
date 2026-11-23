@@ -178,6 +178,19 @@ The collection itself is the list, so a deleted film never leaves a stale entry.
 Nextarr moves downloaded films into the collection and reports must sees deleted from Plex to the
 Discord webhook. Give Radarr a Plex connection (Settings → Connect), so new films reach Plex at once.
 
+### 4K on request
+
+`!highres <film> [year]` (or `!4k`) in the Discord channel fetches a film that is already in Plex again in
+4K. Anyone whose Discord ID is in Overseerr can ask. The film moves in Radarr from its quality profile to
+a 4K profile and Radarr searches; the old file stays until the 4K file is downloaded, and the channel is
+told when it is in. `!highres list` shows what is on its way.
+
+| Setting | |
+| --- | --- |
+| `highres.enabled` | `true` to turn the command on (default off) |
+| `highres.dry_run` | only log what would happen |
+| `highres.profiles` | Radarr profile → its 4K profile, `*` for all others. Use one 4K profile per language rule (with Dubarr: add each 4K profile under its kind's *Also score these profiles*), so a dubbed children's film stays dubbed in 4K. |
+
 ### Homepage
 
 ```yaml

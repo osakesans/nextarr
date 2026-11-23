@@ -47,6 +47,12 @@ Other people's episodes and progress are not affected.
 | No aired episodes in season... | That season doesn't exist yet. The reply lists the seasons there are |
 | Can't match your Discord account | Ask your admin to add your Discord ID to your Overseerr user |
 
+## A film in 4K
+
+Write `!highres <film>` (or `!4k <film>`) in the channel to get a film that is already on Plex in 4K.
+The version you have stays until the 4K one is ready, and the bot says when it is. `!highres list` shows
+what is on its way. Watching in 4K needs a 4K TV and a good connection; at home that is no problem.
+
 ## Must see
 
 The **Must see** row on the Plex home screen is the admin's list of films everyone should see.

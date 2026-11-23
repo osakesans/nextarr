@@ -46,6 +46,10 @@ DEFAULTS = {
     # search_on_add false: Radarr only adds the film, and another tool (e.g. Dubarr) starts the search
     "mustsee": {"enabled": False, "dry_run": True, "collection": "Must see", "radarr_tag": "mustsee",
                 "quality_profile": "", "search_on_add": True},
+    # !highres: a film already in Plex is fetched again in 4K. Maps the film's Radarr profile to its 4K profile
+    # (each kind keeps its language rules, e.g. Dubarr's Danish dub for children's films); "*" for all others.
+    "highres": {"enabled": False, "dry_run": True,
+                "profiles": {"Animation": "Ultra-HD Animation", "Anime": "Ultra-HD Anime", "*": "Ultra-HD"}},
     "webhook_token": "",
     # Web UI login (optional)
     "auth": {"enabled": False, "username": "admin", "password_hash": ""},

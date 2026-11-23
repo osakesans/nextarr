@@ -7,7 +7,7 @@ The Discord user is matched to a Plex user through the Discord ID stored in Over
 import re
 import time
 
-from . import __version__, clients, config, mustsee, store
+from . import __version__, clients, config, highres, mustsee, store
 from .engine import _norm
 
 API = "https://discord.com/api/v10"
@@ -56,6 +56,7 @@ class Bot:
         self._users_ts = 0
         self._warned_empty = False
         self.mustsee = mustsee.MustSee(self)
+        self.highres = highres.HighRes(self)
 
     # ---------- Discord ----------
     def _call(self, cfg, method, path, body=None):
@@ -154,6 +155,10 @@ class Bot:
                 try:
                     if re.match(r"^!start\b", content.strip(), re.I):
                         text = self.answer(cfg, author.get("id"), content)
+                    elif cfg["highres"].get("enabled") and (highres.COMMAND.match(content.strip())
+                                                            or (mustsee.is_choice(content)
+                                                                and self.highres.has_choice(str(author.get("id"))))):
+                        text = self.highres.handle(cfg, str(author.get("id")), content)
                     elif cfg["mustsee"].get("enabled") and (re.match(r"^!mustsee\b", content.strip(), re.I)
                                                             or mustsee.is_choice(content)):
                         text = self.mustsee.handle(cfg, str(author.get("id")), content)
@@ -180,6 +185,8 @@ class Bot:
                     self.poll(cfg)
                     if cfg["mustsee"].get("enabled"):
                         self.mustsee.sync(cfg)
+                    if cfg["highres"].get("enabled"):
+                        self.highres.check(cfg)
                     last_error = None
                 except clients.ApiError as e:
                     if str(e) != last_error:  # do not fill the log while Discord is down
