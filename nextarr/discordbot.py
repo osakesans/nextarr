@@ -7,7 +7,7 @@ The Discord user is matched to a Plex user through the Discord ID stored in Over
 import re
 import time
 
-from . import __version__, clients, config, highres, mustsee, store
+from . import __version__, clients, config, highres, mustsee, privat, store
 from .engine import _norm
 
 API = "https://discord.com/api/v10"
@@ -57,6 +57,7 @@ class Bot:
         self._warned_empty = False
         self.mustsee = mustsee.MustSee(self)
         self.highres = highres.HighRes(self)
+        self.privat = privat.Privat(self)
 
     # ---------- Discord ----------
     def _call(self, cfg, method, path, body=None):
@@ -187,6 +188,9 @@ class Bot:
                         self.mustsee.sync(cfg)
                     if cfg["highres"].get("enabled"):
                         self.highres.check(cfg)
+                    if cfg["privat"].get("enabled") and cfg["privat"].get("channel_id"):
+                        self.privat.poll(cfg)
+                        self.privat.check(cfg)
                     last_error = None
                 except clients.ApiError as e:
                     if str(e) != last_error:  # do not fill the log while Discord is down

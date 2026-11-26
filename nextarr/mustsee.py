@@ -152,8 +152,10 @@ class MustSee:
         if fresh or time.time() - ts > LIBRARY_SECONDS:
             plex, movies = self._plex(cfg), []
             for sec in plex.get("/library/sections").get("Directory", []):
-                if sec.get("type") != "movie":
-                    continue
+                private = cfg["privat"].get("library") or []
+                private = [private] if isinstance(private, str) else private
+                if sec.get("type") != "movie" or (cfg["privat"].get("enabled") and sec.get("title") in private):
+                    continue   # the private library is never matched from the public channel
                 for m in plex.get(f"/library/sections/{sec['key']}/all?type=1&includeGuids=1").get("Metadata", []):
                     tmdb = next((g["id"][7:] for g in m.get("Guid", []) if g.get("id", "").startswith("tmdb://")), None)
                     movies.append({"rk": m["ratingKey"], "sec": sec["key"], "title": m["title"], "year": m.get("year"),

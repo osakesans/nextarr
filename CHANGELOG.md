@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.25 (2026-11-26)
+
+- Private films: some releases are named in ways Radarr can't match to the film, so it grabs nothing.
+  Half an hour after a film is asked for, a film with nothing downloading gets an interactive search; the
+  best release that holds the film's whole title (at least 1 GB, no sequel number after the title, the year
+  preferred) is grabbed with the film given by hand, and the private channel is told which one. A finished
+  download that can't be imported alone is imported by hand. When nothing is found, the film is removed and
+  the channel is told.
+- `!film` shows only films a Prowlarr search can find (new config `privat.prowlarr_url`,
+  `privat.prowlarr_api_key`, `privat.prowlarr_categories`); `!film all <title>` shows them all.
+- `privat.aliases`: more command words for `!film`.
+
+## 0.1.24
+
+- Private film library: `!film <title> [year]` in a private Discord channel fetches a film with a separate
+  Radarr into a Plex library nobody else is given. Only `privat.user_ids` are answered. The library is left out
+  of must-see and `!highres`, and the log never names the films. Choices survive a restart; `privat.library`
+  may list several libraries.
+
 ## 0.1.23
 
 - New Discord command `!highres <film> [year]` (also `!4k`): a film that is already in Plex is fetched

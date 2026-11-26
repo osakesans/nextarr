@@ -228,3 +228,30 @@ from anywhere and one for use at home.
 ## License
 
 MIT
+
+## Private film library
+
+`!film <title> [year]` in a private Discord channel fetches a film into a Plex library only you can see.
+It uses its own Radarr instance, which Overseerr does not know about, so the titles never show up there.
+
+1. Run a second Radarr (for example `radarr-privat`, or another service with Radarr's API) with its own
+   root folder and download categories.
+2. Make a Plex movie library on that folder and do not share it. Give your Plex Home profile a PIN.
+3. Make a private Discord channel that only you and the bot can see.
+4. Fill in `privat` in `config.json` and set `enabled` to `true`. Leave out the library in Tautulli's
+   "recently added" notification (condition *Library Name is not ...*).
+
+When Radarr finds nothing it can match, Nextarr searches by hand half an hour later and grabs the release
+that best matches the film's whole title. A film that can't be fetched at all is removed again, and the
+channel is told.
+
+| Setting | Meaning |
+|---|---|
+| `privat.channel_id` | The private channel |
+| `privat.user_ids` | Discord IDs that may use it; everyone else is ignored |
+| `privat.radarr_url`, `privat.api_key` | The private Radarr |
+| `privat.quality_profile`, `privat.root_folder` | Profile and folder for new films |
+| `privat.library` | The Plex library (or a list of libraries), left out of must-see and `!highres` |
+| `privat.dry_run` | Only log what would happen |
+| `privat.aliases` | More command words that do the same as `!film` |
+| `privat.prowlarr_url`, `privat.prowlarr_api_key`, `privat.prowlarr_categories` | Optional: `!film` shows only films a Prowlarr search can find (`!film all <title>` shows them all) |

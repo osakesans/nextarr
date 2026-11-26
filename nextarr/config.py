@@ -50,6 +50,14 @@ DEFAULTS = {
     # (each kind keeps its language rules, e.g. Dubarr's Danish dub for children's films); "*" for all others.
     "highres": {"enabled": False, "dry_run": True,
                 "profiles": {"Animation": "Ultra-HD Animation", "Anime": "Ultra-HD Anime", "*": "Ultra-HD"}},
+    # Private film library: !film in a private Discord channel, fetched by a separate Radarr into a Plex
+    # library nobody else is given. The library is left out of must-see and !highres.
+    "privat": {"enabled": False, "dry_run": True, "channel_id": "", "user_ids": [], "radarr_url": "",
+               "api_key": "", "quality_profile": "", "root_folder": "", "library": ["Privat"],
+               # more command words for !film
+               "aliases": [],
+               # optional: !film shows only films a Prowlarr search can find (Prowlarr category ids; empty = all)
+               "prowlarr_url": "", "prowlarr_api_key": "", "prowlarr_categories": []},
     "webhook_token": "",
     # Web UI login (optional)
     "auth": {"enabled": False, "username": "admin", "password_hash": ""},
@@ -57,6 +65,7 @@ DEFAULTS = {
 
 SECRET_FIELDS = {("sonarr", "api_key"), ("tautulli", "api_key"), ("plex", "token"),
                  ("overseerr", "api_key"), ("radarr", "api_key"), ("discord_webhook",), ("discord_bot", "token"), ("webhook_token",),
+                 ("privat", "api_key"), ("privat", "prowlarr_api_key"),
                  ("auth", "password_hash")}
 
 _lock = threading.Lock()
