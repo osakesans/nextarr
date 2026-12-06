@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.28 (2026-12-06)
+
+- Release lists in the private channel name the indexer first.
+
 ## 0.1.27 (2026-12-06)
 
 - `!scene`: the scene database answers only about ten scenes, so searching for a studio or performer with many

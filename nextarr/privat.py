@@ -364,7 +364,7 @@ class Privat:
     @staticmethod
     def _release_line(o):
         seed = f", {o['seeders']} seedere" if o["protocol"] == "torrent" else ", usenet"
-        return f"{o['title'][:100]} – {o['size'] / 1e9:.1f} GB{seed} ({o['indexer']})"
+        return f"**{o['indexer']}** · {o['title'][:100]} – {o['size'] / 1e9:.1f} GB{seed}"
 
     def _search(self, cfg, t, author, query):
         options = self._release_options(query, self._prowlarr_search(cfg, "film", query))[:MAX_RELEASES]
