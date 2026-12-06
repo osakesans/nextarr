@@ -191,6 +191,7 @@ class Bot:
                     if cfg["privat"].get("enabled") and cfg["privat"].get("channel_id"):
                         self.privat.poll(cfg)
                         self.privat.check(cfg)
+                        self.privat.clean(cfg)
                     last_error = None
                 except clients.ApiError as e:
                     if str(e) != last_error:  # do not fill the log while Discord is down

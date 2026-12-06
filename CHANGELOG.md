@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.27 (2026-12-06)
+
+- `!scene`: the scene database answers only about ten scenes, so searching for a studio or performer with many
+  left most of them out. After the database's scenes, up to eight releases the indexers have that none of
+  those match (all the words searched for in the name) are listed too, and can be picked like with `!søg`.
+
+## 0.1.26 (2026-11-26)
+
+- `!scene <title, performer or studio>`: single scenes, for services with scene lookup (`/lookup/scene`).
+- `!søg <words>` (or `!search`): search the indexers directly and pick a release by number; Prowlarr sends it
+  to the download client (map the categories to a private client category there). `privat.done_file`: a JSON
+  list the host writes when a picked release is in the library; the channel is told.
+- Prowlarr searches: indexers whose categories all lie in `privat.prowlarr_categories` are searched without the
+  category filter (some answer nothing to one); only releases in those categories are used.
+- Release titles of the form "Title / translated title (studio) [...]" match on the title alone; a number
+  that is the film's own last word is not taken for a sequel.
+- `privat.delete_after_minutes`: the bot deletes its own messages in the private channel, and the users'
+  messages it reads there, this long after they were sent (0 = keep, the default; needs Manage Messages). Kept in the store, so a restart deletes them too.
+
 ## 0.1.25 (2026-11-26)
 
 - Private films: some releases are named in ways Radarr can't match to the film, so it grabs nothing.

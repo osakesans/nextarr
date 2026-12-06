@@ -241,6 +241,10 @@ It uses its own Radarr instance, which Overseerr does not know about, so the tit
 4. Fill in `privat` in `config.json` and set `enabled` to `true`. Leave out the library in Tautulli's
    "recently added" notification (condition *Library Name is not ...*).
 
+`!scene <title, performer or studio>` does the same for single scenes when the private service has scene
+lookup. `!søg <words>` searches the indexers directly and lets you pick a release by number; map the indexer
+categories to a private download category in Prowlarr, and move finished downloads into the library on the host.
+
 When Radarr finds nothing it can match, Nextarr searches by hand half an hour later and grabs the release
 that best matches the film's whole title. A film that can't be fetched at all is removed again, and the
 channel is told.
@@ -254,4 +258,6 @@ channel is told.
 | `privat.library` | The Plex library (or a list of libraries), left out of must-see and `!highres` |
 | `privat.dry_run` | Only log what would happen |
 | `privat.aliases` | More command words that do the same as `!film` |
+| `privat.done_file` | `!søg`: a JSON list `[{"navn", "tid"}]` your host writes when a picked release is in the library |
+| `privat.delete_after_minutes` | The bot deletes its own messages and the commands it answers after this many minutes (0 = keep; needs Manage Messages) |
 | `privat.prowlarr_url`, `privat.prowlarr_api_key`, `privat.prowlarr_categories` | Optional: `!film` shows only films a Prowlarr search can find (`!film all <title>` shows them all) |

@@ -56,6 +56,10 @@ DEFAULTS = {
                "api_key": "", "quality_profile": "", "root_folder": "", "library": ["Privat"],
                # more command words for !film
                "aliases": [],
+               # the bot deletes its own messages in the private channel after this many minutes (0 = keep)
+               "delete_after_minutes": 0,
+               # !søg: a JSON list [{"navn", "tid"}] the host writes when a picked release is in the library
+               "done_file": "",
                # optional: !film shows only films a Prowlarr search can find (Prowlarr category ids; empty = all)
                "prowlarr_url": "", "prowlarr_api_key": "", "prowlarr_categories": []},
     "webhook_token": "",
