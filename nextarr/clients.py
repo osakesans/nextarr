@@ -89,6 +89,13 @@ class Sonarr:
         if ids:
             self.send("POST", "/command", {"name": "EpisodeSearch", "episodeIds": list(ids)})
 
+    def search_season(self, sid, season):
+        self.send("POST", "/command", {"name": "SeasonSearch", "seriesId": sid, "seasonNumber": season})
+
+    def season_releases(self, sid, season):
+        # Interactive season search: also returns season packs, which an episode search never does.
+        return self.get("/release", timeout=180, seriesId=sid, seasonNumber=season) or []
+
     def search_series(self, sid):
         self.send("POST", "/command", {"name": "SeriesSearch", "seriesId": sid})
 

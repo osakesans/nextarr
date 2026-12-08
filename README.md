@@ -64,7 +64,11 @@ episodes ahead of everyone are deleted unless they are in the season someone is 
 - **Approval:** a cleanup of more than 20 files waits for approval (web UI or Discord link).
   Without an answer nothing is deleted. Approvals expire after 7 days.
 - **Availability check:** before deleting, Nextarr asks Sonarr for releases of the season.
-  If none is usable, the series is marked *hard to find* and nothing in it is deleted.
+  If none is usable (also counting season packs), the season is marked *hard to find* and nothing in it is
+  deleted; other seasons of the series are cleaned up as usual. Releases your Sonarr profile rejects (format,
+  size, language) do not count, and neither does one worse than the file it would replace.
+- **Season packs:** an episode someone needs that has not been found for `season_pack_after_days` (2) days is
+  looked for with a season search, so shows only released as season packs still get their next episodes.
 - Deletions go through Sonarr, so Sonarr's recycle bin applies.
 - A file named `PAUSE` in the config folder stops all activity.
 - **Login (optional):** turn it on under Settings → Login. The login page works with password

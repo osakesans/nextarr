@@ -20,6 +20,10 @@ OLD_EPISODE_AGE = 30 * DAY
 # period. Files Nextarr had already deleted before this moment are treated as old again.
 BULK_DELETE_FIX = dt.datetime(2026, 11, 22, 21, 0, tzinfo=dt.timezone(dt.timedelta(hours=1))).timestamp()
 SEARCH_COOLDOWN_OLD = 3 * DAY
+# A season search (for a season pack) is repeated at most this often, and the whole season stays monitored
+# this long after one, so Sonarr may grab a pack that holds episodes nobody needs yet.
+SEASON_SEARCH_COOLDOWN = 3 * DAY
+SEASON_SEARCH_HOLD = DAY
 
 # Rejections that only exist because we still have the file (or it is unmonitored).
 # A release rejected for these reasons alone could be downloaded again after deletion.
@@ -110,6 +114,8 @@ class Engine:
         self._wake = threading.Event()
         self._last_plan_msg = {}  # series id -> last dry-run message, to log changes only
         self._searched = {}       # episode id -> last search time, read once per sync
+        self._first_searched = {}  # episode id -> first search time while missing
+        self._season_searched = {}  # "series id:season" -> last season search time
         self._reimported = set()  # (series title, label) deleted before BULK_DELETE_FIX: no new grace
 
     # ---------- clients ----------
@@ -199,7 +205,8 @@ class Engine:
     def plan_series(self, cfg, series, episodes, viewers, now, exclude_tag_id, unavailable):
         plan = {"id": series["id"], "title": series["title"], "tvdb": series["tvdbId"],
                 "status": "managed", "viewers": [], "keep": [], "monitor_on": [], "monitor_off": [],
-                "search": [], "delete": [], "files": 0, "episodes": 0, "series_fix": False}
+                "search": [], "season_search": [], "delete": [], "files": 0, "episodes": 0,
+                "series_fix": False}
         if exclude_tag_id is not None and exclude_tag_id in series.get("tags", []):
             plan["status"] = "excluded"
             return plan
@@ -258,6 +265,24 @@ class Engine:
         max_end = max(ends) if ends else None
         last_activity = max((v["last"] for v in all_v), default=0)
 
+        # Season packs: an episode someone needs that no episode search has found for a while is looked for
+        # with a season search; while one may still be grabbing, the whole season stays monitored.
+        pack_after = float(cfg.get("season_pack_after_days") or 0) * DAY
+        holding = {se for se in {e["seasonNumber"] for e in eps}
+                   if now - self._season_searched.get(f"{series['id']}:{se}", 0) < SEASON_SEARCH_HOLD}
+        if pack_after:
+            for e in eps:
+                se, first_search = e["seasonNumber"], self._first_searched.get(e["id"])
+                air = _ts(e.get("airDateUtc"))
+                if (e["id"] in keep and not e.get("hasFile") and air and air <= now and first_search
+                        and now - first_search >= pack_after and se not in plan["season_search"]
+                        and now - self._season_searched.get(f"{series['id']}:{se}", 0) > SEASON_SEARCH_COOLDOWN):
+                    plan["season_search"].append(se)
+                    holding.add(se)
+        for e in eps:
+            if e["seasonNumber"] in holding and not e.get("monitored") and e["id"] not in keep:
+                plan["monitor_on"].append(e["id"])
+
         for e in eps:
             k = _key(e)
             air = _ts(e.get("airDateUtc"))
@@ -270,7 +295,7 @@ class Engine:
                 if not e.get("hasFile") and aired and now - self._searched.get(e["id"], 0) > cooldown:
                     plan["search"].append(e["id"])
                 continue
-            if e.get("monitored"):
+            if e.get("monitored") and e["seasonNumber"] not in holding:
                 plan["monitor_off"].append(e["id"])
             if not e.get("hasFile") or e["id"] == first["id"]:
                 continue
@@ -302,10 +327,13 @@ class Engine:
         shared = {e["episodeFileId"] for e in episodes
                   if e.get("hasFile") and e["id"] not in doomed}
         plan["delete"] = [d for d in plan["delete"] if d["file_id"] not in shared]
-        if series["id"] in unavailable and plan["delete"]:
+        # Only the seasons that looked hard to find are held back; the rest of the series is cleaned up.
+        held = [d for d in plan["delete"] if (series["id"], d["season"]) in unavailable]
+        if held:
             plan["status"] = "hard to find"
-            plan["held"] = len(plan["delete"])
-            plan["delete"] = []
+            plan["held"] = len(held)
+            plan["held_seasons"] = sorted({d["season"] for d in held})
+            plan["delete"] = [d for d in plan["delete"] if (series["id"], d["season"]) not in unavailable]
         plan["series_fix"] = series.get("monitorNewItems", "all") != "none"
         return plan
 
@@ -361,18 +389,26 @@ class Engine:
         tags = sonarr.tags()
         tag_id = next((i for i, l in tags.items() if l.lower() == cfg["exclude_tag"].lower()), None)
         viewers, unmatched = self._viewers(cfg, series_list, tautulli, plex, overseerr, now)
-        unavailable = store.unavailable_series()
+        unavailable = store.unavailable_seasons()
         plans, dry = {}, cfg["dry_run"]
         self._searched = store.search_times()
+        self._first_searched = store.first_search_times()
+        self._season_searched = store.kv_get("season_searches", {})
         self._reimported = store.deleted_before(BULK_DELETE_FIX)
         episode_cache = {s["id"]: sonarr.episodes(s["id"], with_files=True) for s in series_list}
+        found = [e["id"] for eps in episode_cache.values() for e in eps
+                 if e.get("hasFile") and e["id"] in self._first_searched]
+        if found and not cfg["dry_run"]:
+            store.forget_first_searches(found)
+            for i in found:
+                self._first_searched.pop(i, None)
         waiting = self._load_waiting(cfg, series_list, episode_cache, viewers, tautulli, plex, now)
         notices = {}
         if not dry and not store.kv_get("monitor_backup"):
             # First live run: remember how Sonarr was set up before Nextarr changes anything.
             self._write_backup(series_list, episode_cache)
         totals = {"series": 0, "managed": 0, "keep": 0, "monitor_on": 0, "monitor_off": 0,
-                  "search": 0, "delete_candidates": 0, "hard_to_find": 0, "excluded": 0}
+                  "search": 0, "season_search": 0, "delete_candidates": 0, "hard_to_find": 0, "excluded": 0}
         for s in series_list:
             eps = episode_cache[s["id"]]
             p = self.plan_series(cfg, s, eps, viewers.get(s["tvdbId"], {}), now, tag_id, unavailable)
@@ -383,7 +419,7 @@ class Engine:
             if p["status"] in ("managed", "hard to find"):
                 totals["managed"] += 1
                 totals["keep"] += len(p["keep"])
-                for k in ("monitor_on", "monitor_off", "search"):
+                for k in ("monitor_on", "monitor_off", "search", "season_search"):
                     totals[k] += len(p[k])
                 totals["delete_candidates"] += len(p["delete"])
             totals["hard_to_find"] += p["status"] == "hard to find"
@@ -399,6 +435,8 @@ class Engine:
                 changes.append(f"unmonitor {len(p['monitor_off'])}")
             if p["search"]:
                 changes.append(f"search {len(p['search'])}")
+            if p["season_search"]:
+                changes.append("season search (pack) for " + ", ".join(f"S{x:02d}" for x in p["season_search"]))
             if not changes:
                 continue
             if dry:
@@ -416,6 +454,12 @@ class Engine:
             sonarr.search_episodes(p["search"])
             store.mark_searched(p["search"])
             self._searched.update(dict.fromkeys(p["search"], now))
+            for se in p["season_search"]:
+                sonarr.search_season(s["id"], se)
+                self._season_searched[f"{s['id']}:{se}"] = now
+            if p["season_search"]:
+                store.kv_set("season_searches", {k: t for k, t in self._season_searched.items()
+                                                 if now - t < SEASON_SEARCH_COOLDOWN * 4})
             store.log(f"{s['title']}: {', '.join(changes)}", "action")
         self.plans = plans
         self._notify_new_seasons(cfg, notices, overseerr, dry)
@@ -507,6 +551,18 @@ class Engine:
             for w in ws:
                 store.mark_waiting_notified(w["tvdb_id"], w["user"], season)
 
+    def _season_usable(self, cfg, sonarr, sid, season, episode_id, min_score):
+        """Can the season's deleted episodes be fetched again? An episode search first; when that has nothing
+        usable and season packs are used (season_pack_after_days), a season search, whose packs count too."""
+        rel = sonarr.releases(episode_id)
+        if any(usable_release(r, min_score) for r in rel):
+            return True, rel
+        if cfg.get("season_pack_after_days"):
+            packs = [r for r in sonarr.season_releases(sid, season) if r.get("fullSeason")]
+            if any(usable_release(r, min_score) for r in packs):
+                return True, rel + packs
+        return False, rel
+
     # ---------- availability check without deleting ----------
     def check_availability(self, limit):
         """Check up to `limit` unchecked seasons (largest first). Never deletes; works in dry run."""
@@ -523,13 +579,13 @@ class Engine:
             ts, ok = store.availability(sid, season)
             if ok is not None and now - ts < cfg["availability_recheck_days"] * DAY:
                 continue
+            scores = [c["score"] for c in items if c.get("score") is not None]
             try:
-                rel = sonarr.releases(items[0]["episode_id"])
+                ok, rel = self._season_usable(cfg, sonarr, sid, season, items[0]["episode_id"],
+                                              max(scores) if scores else None)
             except clients.ApiError as e:
                 store.log(f"Availability check failed for {items[0]['title']} S{season:02d}: {e}", "warning")
                 continue
-            scores = [c["score"] for c in items if c.get("score") is not None]
-            ok = any(usable_release(r, max(scores) if scores else None) for r in rel)
             store.set_availability(sid, season, ok)
             done.append((items[0]["title"], season, len(items), ok, sum(usable_release(r) for r in rel)))
             store.log(f"Availability {items[0]['title']} S{season:02d} ({len(items)} files): "
@@ -618,18 +674,18 @@ class Engine:
                         deferred += len(items)
                         continue
                     checks += 1
+                    scores = [c["score"] for c in items if c.get("score") is not None]
                     try:
-                        rel = sonarr.releases(items[0]["episode_id"])
+                        ok, _ = self._season_usable(cfg, sonarr, sid, season, items[0]["episode_id"],
+                                                    max(scores) if scores else None)
                     except clients.ApiError as e:
                         store.log(f"Availability check failed for {items[0]['title']}: {e}", "warning")
                         deferred += len(items)
                         continue
-                    scores = [c["score"] for c in items if c.get("score") is not None]
-                    ok = any(usable_release(r, max(scores) if scores else None) for r in rel)
                     store.set_availability(sid, season, ok)
                     if not ok:
                         msg = (f"Nextarr: **{items[0]['title']}** season {season} looks hard to find "
-                               f"(no usable release right now). No episodes of this series will be deleted.")
+                               f"(no usable release right now). No episodes of this season will be deleted.")
                         store.log(msg, "warning")
                         self._notify(cfg, msg)
                 if ok:

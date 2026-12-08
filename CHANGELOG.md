@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.29 (2026-12-08)
+
+- Season packs: an episode a viewer needs that episode searches have not found for `season_pack_after_days`
+  (2) days is looked for with a season search, which can grab a season pack. The season stays monitored for a
+  day after the search, so Sonarr accepts the pack; the pack is kept while someone watches that season.
+  The availability check before deleting also accepts a usable season pack.
+- *Hard to find* now holds back only the seasons where no usable release was found; the rest of the series is
+  cleaned up as usual.
+
 ## 0.1.28 (2026-12-06)
 
 - Release lists in the private channel name the indexer first.

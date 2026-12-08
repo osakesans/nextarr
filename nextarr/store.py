@@ -26,6 +26,7 @@ def db():
         CREATE TABLE IF NOT EXISTS approvals(id INTEGER PRIMARY KEY, created REAL, expires REAL,
             token TEXT, status TEXT, payload TEXT);
         CREATE TABLE IF NOT EXISTS searches(episode_id INTEGER PRIMARY KEY, ts REAL);
+        CREATE TABLE IF NOT EXISTS first_searches(episode_id INTEGER PRIMARY KEY, ts REAL);
         CREATE TABLE IF NOT EXISTS availability(series_id INTEGER, season INTEGER, ts REAL,
             available INTEGER, PRIMARY KEY(series_id, season));
         CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
@@ -145,7 +146,22 @@ def mark_searched(ids):
     with _lock:
         now = time.time()
         db().executemany("INSERT OR REPLACE INTO searches VALUES(?,?)", [(i, now) for i in ids])
+        db().executemany("INSERT OR IGNORE INTO first_searches VALUES(?,?)", [(i, now) for i in ids])
         db().commit()
+
+
+def first_search_times():
+    """episode id -> when Nextarr first searched for it since it was last missing."""
+    with _lock:
+        return {r[0]: r[1] for r in db().execute("SELECT episode_id, ts FROM first_searches")}
+
+
+def forget_first_searches(ids):
+    """The episodes have a file now: a later search starts the clock again."""
+    if ids:
+        with _lock:
+            db().executemany("DELETE FROM first_searches WHERE episode_id=?", [(i,) for i in ids])
+            db().commit()
 
 
 def availability(series_id, season):
@@ -162,9 +178,10 @@ def set_availability(series_id, season, available):
         db().commit()
 
 
-def unavailable_series():
+def unavailable_seasons():
+    """(series id, season) pairs whose last availability check found no usable release."""
     with _lock:
-        return {r[0] for r in db().execute("SELECT series_id FROM availability WHERE available=0")}
+        return {(r[0], r[1]) for r in db().execute("SELECT series_id, season FROM availability WHERE available=0")}
 
 
 def create_approval(token, payload, expiry_days):
