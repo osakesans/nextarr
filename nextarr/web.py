@@ -536,7 +536,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                             cfg[svc][fld] = v
                 for k in ("episodes_ahead", "start_episodes", "active_days", "delete_grace_days", "sync_interval_minutes",
                           "cleanup_hour", "approval_threshold", "approval_expiry_days", "new_season_wait_days",
-                          "availability_recheck_days", "max_availability_checks_per_run", "season_pack_after_days"):
+                          "availability_recheck_days", "max_availability_checks_per_run", "season_pack_after_hours"):
                     if f.get(k, "").strip().isdigit():
                         cfg[k] = int(f[k])
                 for k in ("exclude_tag", "public_url", "local_url"):
@@ -602,7 +602,7 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
 {box('availability_check', c['availability_check'], 'Check that a release can be found before deleting')}
 {txt('availability_recheck_days', c['availability_recheck_days'], '', 'number')}
 {txt('max_availability_checks_per_run', c['max_availability_checks_per_run'], 'Limits load on your indexers', 'number')}
-{txt('season_pack_after_days', c.get('season_pack_after_days', 2), 'Days before an episode nobody can find is looked for as a season pack (0 = never)', 'number')}
+{txt('season_pack_after_hours', c.get('season_pack_after_hours', 2), 'Hours before an episode nobody can find is looked for as a season pack (0 = never)', 'number')}
 </fieldset></div>
 <div class="card">{svc}{box('plex.verify_ssl', c['plex'].get('verify_ssl', True), 'Verify the Plex certificate (turn off for https://plex:32400 inside Docker)')}</div>
 <div class="card"><fieldset><legend>Notifications</legend>

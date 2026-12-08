@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.30 (2026-12-08)
+
+- The season search for an episode nobody can find comes after 2 hours instead of 2 days. The setting is now
+  `season_pack_after_hours` (replaces `season_pack_after_days`).
+
 ## 0.1.29 (2026-12-08)
 
 - Season packs: an episode a viewer needs that episode searches have not found for `season_pack_after_days`

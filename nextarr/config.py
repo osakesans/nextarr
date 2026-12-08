@@ -36,9 +36,9 @@ DEFAULTS = {
     "approval_expiry_days": 7,
     "availability_check": True,
     "availability_recheck_days": 30,
-    # An episode someone needs that no episode search has found for this many days is looked for with a
+    # An episode someone needs that no episode search has found for this many hours is looked for with a
     # season search, which can grab a season pack (0 = never)
-    "season_pack_after_days": 2,
+    "season_pack_after_hours": 2,
     "max_availability_checks_per_run": 40,
     # Notifications and links
     "discord_webhook": "",

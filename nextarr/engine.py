@@ -267,7 +267,7 @@ class Engine:
 
         # Season packs: an episode someone needs that no episode search has found for a while is looked for
         # with a season search; while one may still be grabbing, the whole season stays monitored.
-        pack_after = float(cfg.get("season_pack_after_days") or 0) * DAY
+        pack_after = float(cfg.get("season_pack_after_hours") or 0) * 3600
         holding = {se for se in {e["seasonNumber"] for e in eps}
                    if now - self._season_searched.get(f"{series['id']}:{se}", 0) < SEASON_SEARCH_HOLD}
         if pack_after:
@@ -553,11 +553,11 @@ class Engine:
 
     def _season_usable(self, cfg, sonarr, sid, season, episode_id, min_score):
         """Can the season's deleted episodes be fetched again? An episode search first; when that has nothing
-        usable and season packs are used (season_pack_after_days), a season search, whose packs count too."""
+        usable and season packs are used (season_pack_after_hours), a season search, whose packs count too."""
         rel = sonarr.releases(episode_id)
         if any(usable_release(r, min_score) for r in rel):
             return True, rel
-        if cfg.get("season_pack_after_days"):
+        if cfg.get("season_pack_after_hours"):
             packs = [r for r in sonarr.season_releases(sid, season) if r.get("fullSeason")]
             if any(usable_release(r, min_score) for r in packs):
                 return True, rel + packs
