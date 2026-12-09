@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.31 (2026-12-09)
+
+- Season packs are only looked for when an active viewer needs the missing episode, not for the first
+  episodes that are only kept so anyone can try a series (in 0.1.30 every series without its first episode
+  started a season search).
+- Only a full-season release is grabbed (the best usable one from an interactive season search). Sonarr's
+  season search, which also grabbed single episodes for the whole season, is no longer used, and the season
+  is no longer monitored while it runs. At most 2 season searches per sync.
+
 ## 0.1.30 (2026-12-08)
 
 - The season search for an episode nobody can find comes after 2 hours instead of 2 days. The setting is now

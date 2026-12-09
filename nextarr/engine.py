@@ -23,7 +23,8 @@ SEARCH_COOLDOWN_OLD = 3 * DAY
 # A season search (for a season pack) is repeated at most this often, and the whole season stays monitored
 # this long after one, so Sonarr may grab a pack that holds episodes nobody needs yet.
 SEASON_SEARCH_COOLDOWN = 3 * DAY
-SEASON_SEARCH_HOLD = DAY
+# Interactive season searches take up to a few minutes each; at most this many per sync.
+MAX_SEASON_SEARCHES_PER_SYNC = 2
 
 # Rejections that only exist because we still have the file (or it is unmonitored).
 # A release rejected for these reasons alone could be downloaded again after deletion.
@@ -229,6 +230,7 @@ class Engine:
         # episode fetched during playback is not played next on its own; S01E02 must already be there.
         keep = {e["id"] for e in eps[:max(1, int(cfg.get("start_episodes", 1)))]}
         ends, next_seasons, positions = [], set(), []
+        wanted = set()  # episodes an active viewer needs next (not the always-kept first episodes alone)
         for v in active:
             pos = _effective_pos(v, eps)
             positions.append(pos)
@@ -248,6 +250,7 @@ class Engine:
                 i = sum(1 for e in eps if _key(e) <= playing)
                 window = window + [e for e in eps[i:i + (1 if playing == _key(first) else n)] if e not in window]
             keep.update(e["id"] for e in window)
+            wanted.update(e["id"] for e in window)
             if window:
                 ends.append(_key(window[-1]))
                 next_seasons.add(window[0]["seasonNumber"])
@@ -265,23 +268,18 @@ class Engine:
         max_end = max(ends) if ends else None
         last_activity = max((v["last"] for v in all_v), default=0)
 
-        # Season packs: an episode someone needs that no episode search has found for a while is looked for
-        # with a season search; while one may still be grabbing, the whole season stays monitored.
+        # Season packs: an episode an active viewer needs that no episode search has found for a while is
+        # looked for as a season pack. Only a full-season release is grabbed (never single episodes), and
+        # never for the first episodes that are only kept so anyone can try the series.
         pack_after = float(cfg.get("season_pack_after_hours") or 0) * 3600
-        holding = {se for se in {e["seasonNumber"] for e in eps}
-                   if now - self._season_searched.get(f"{series['id']}:{se}", 0) < SEASON_SEARCH_HOLD}
         if pack_after:
             for e in eps:
                 se, first_search = e["seasonNumber"], self._first_searched.get(e["id"])
                 air = _ts(e.get("airDateUtc"))
-                if (e["id"] in keep and not e.get("hasFile") and air and air <= now and first_search
+                if (e["id"] in wanted and not e.get("hasFile") and air and air <= now and first_search
                         and now - first_search >= pack_after and se not in plan["season_search"]
                         and now - self._season_searched.get(f"{series['id']}:{se}", 0) > SEASON_SEARCH_COOLDOWN):
                     plan["season_search"].append(se)
-                    holding.add(se)
-        for e in eps:
-            if e["seasonNumber"] in holding and not e.get("monitored") and e["id"] not in keep:
-                plan["monitor_on"].append(e["id"])
 
         for e in eps:
             k = _key(e)
@@ -295,7 +293,7 @@ class Engine:
                 if not e.get("hasFile") and aired and now - self._searched.get(e["id"], 0) > cooldown:
                     plan["search"].append(e["id"])
                 continue
-            if e.get("monitored") and e["seasonNumber"] not in holding:
+            if e.get("monitored"):
                 plan["monitor_off"].append(e["id"])
             if not e.get("hasFile") or e["id"] == first["id"]:
                 continue
@@ -409,6 +407,7 @@ class Engine:
             self._write_backup(series_list, episode_cache)
         totals = {"series": 0, "managed": 0, "keep": 0, "monitor_on": 0, "monitor_off": 0,
                   "search": 0, "season_search": 0, "delete_candidates": 0, "hard_to_find": 0, "excluded": 0}
+        season_searches = 0
         for s in series_list:
             eps = episode_cache[s["id"]]
             p = self.plan_series(cfg, s, eps, viewers.get(s["tvdbId"], {}), now, tag_id, unavailable)
@@ -455,8 +454,11 @@ class Engine:
             store.mark_searched(p["search"])
             self._searched.update(dict.fromkeys(p["search"], now))
             for se in p["season_search"]:
-                sonarr.search_season(s["id"], se)
+                if season_searches >= MAX_SEASON_SEARCHES_PER_SYNC:
+                    break   # the rest waits for the next sync
+                season_searches += 1
                 self._season_searched[f"{s['id']}:{se}"] = now
+                self._grab_season_pack(sonarr, s, se, p)
             if p["season_search"]:
                 store.kv_set("season_searches", {k: t for k, t in self._season_searched.items()
                                                  if now - t < SEASON_SEARCH_COOLDOWN * 4})
@@ -550,6 +552,24 @@ class Engine:
             store.log(f"New season: {title} season {season} is on Plex for {', '.join(w['name'] for w in ws)}", "action")
             for w in ws:
                 store.mark_waiting_notified(w["tvdb_id"], w["user"], season)
+
+    def _grab_season_pack(self, sonarr, series, season, plan):
+        """Grab the best usable full-season release (Sonarr lists the best first), at least as good as the
+        files already in the season. Single-episode releases are never grabbed here."""
+        try:
+            rel = sonarr.season_releases(series["id"], season)
+        except clients.ApiError as e:
+            store.log(f"{series['title']}: season pack search for S{season:02d} failed: {e}", "warning")
+            return
+        packs = [r for r in rel if r.get("fullSeason") and usable_release(r)]
+        if not packs:
+            store.log(f"{series['title']}: no usable season pack for S{season:02d}", "info")
+            return
+        try:
+            sonarr.grab_release(packs[0])
+            store.log(f"{series['title']}: grabbed season pack {packs[0].get('title')}", "action")
+        except clients.ApiError as e:
+            store.log(f"{series['title']}: grabbing season pack for S{season:02d} failed: {e}", "warning")
 
     def _season_usable(self, cfg, sonarr, sid, season, episode_id, min_score):
         """Can the season's deleted episodes be fetched again? An episode search first; when that has nothing

@@ -96,6 +96,10 @@ class Sonarr:
         # Interactive season search: also returns season packs, which an episode search never does.
         return self.get("/release", timeout=180, seriesId=sid, seasonNumber=season) or []
 
+    def grab_release(self, release):
+        # Grab one release from an interactive search result (it stays in Sonarr's cache for a while).
+        self.send("POST", "/release", {"guid": release["guid"], "indexerId": release["indexerId"]}, timeout=120)
+
     def search_series(self, sid):
         self.send("POST", "/command", {"name": "SeriesSearch", "seriesId": sid})
 
