@@ -76,6 +76,17 @@ def kv_set(key, value):
         db().commit()
 
 
+def protected_series():
+    """TVDB ids of series marked by hand as never to be deleted."""
+    return set(kv_get("protected_series", []))
+
+
+def set_protected(tvdb_id, on):
+    ids = protected_series()
+    (ids.add if on else ids.discard)(int(tvdb_id))
+    kv_set("protected_series", sorted(ids))
+
+
 def viewer_starts():
     with _lock:
         return [dict(r) for r in db().execute("SELECT * FROM viewer_starts")]

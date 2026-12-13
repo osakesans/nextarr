@@ -207,7 +207,7 @@ class Engine:
         plan = {"id": series["id"], "title": series["title"], "tvdb": series["tvdbId"],
                 "status": "managed", "viewers": [], "keep": [], "monitor_on": [], "monitor_off": [],
                 "search": [], "season_search": [], "delete": [], "files": 0, "episodes": 0,
-                "series_fix": False}
+                "series_fix": False, "protected": False}
         if exclude_tag_id is not None and exclude_tag_id in series.get("tags", []):
             plan["status"] = "excluded"
             return plan
@@ -332,6 +332,10 @@ class Engine:
             plan["held"] = len(held)
             plan["held_seasons"] = sorted({d["season"] for d in held})
             plan["delete"] = [d for d in plan["delete"] if (series["id"], d["season"]) not in unavailable]
+        # Marked by hand as never to be deleted: still managed (monitoring, searches), but no file is deleted.
+        if series.get("tvdbId") in getattr(self, "_protected", set()):
+            plan["protected"] = True
+            plan["delete"] = []
         plan["series_fix"] = series.get("monitorNewItems", "all") != "none"
         return plan
 
@@ -393,6 +397,7 @@ class Engine:
         self._first_searched = store.first_search_times()
         self._season_searched = store.kv_get("season_searches", {})
         self._reimported = store.deleted_before(BULK_DELETE_FIX)
+        self._protected = store.protected_series()
         episode_cache = {s["id"]: sonarr.episodes(s["id"], with_files=True) for s in series_list}
         found = [e["id"] for eps in episode_cache.values() for e in eps
                  if e.get("hasFile") and e["id"] in self._first_searched]
@@ -406,7 +411,7 @@ class Engine:
             # First live run: remember how Sonarr was set up before Nextarr changes anything.
             self._write_backup(series_list, episode_cache)
         totals = {"series": 0, "managed": 0, "keep": 0, "monitor_on": 0, "monitor_off": 0,
-                  "search": 0, "season_search": 0, "delete_candidates": 0, "hard_to_find": 0, "excluded": 0}
+                  "search": 0, "season_search": 0, "delete_candidates": 0, "hard_to_find": 0, "excluded": 0, "protected": 0}
         season_searches = 0
         for s in series_list:
             eps = episode_cache[s["id"]]
@@ -423,6 +428,7 @@ class Engine:
                 totals["delete_candidates"] += len(p["delete"])
             totals["hard_to_find"] += p["status"] == "hard to find"
             totals["excluded"] += p["status"] == "excluded"
+            totals["protected"] += p["protected"]
             if p["status"] not in ("managed", "hard to find"):
                 continue
             changes = []

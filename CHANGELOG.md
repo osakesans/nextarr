@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.32 (2026-12-13)
+
+- "Never delete": a series can be marked by hand on its series page. Nextarr still manages it (monitoring and
+  searches follow the viewers), but never deletes a file from it. The mark is kept by TVDB id, so it survives
+  the series being removed and added again in Sonarr. The overview shows how many series are marked.
+
 ## 0.1.31 (2026-12-09)
 
 - Season packs are only looked for when an active viewer needs the missing episode, not for the first

@@ -325,7 +325,8 @@ def make_handler(engine):
                     "pending_approvals": store.count_approvals("pending"),
                     "deleted_24h": store.count_log_since("delete", day),
                     "actions_24h": store.count_log_since("action", day),
-                    "hard_to_find": s.get("hard_to_find", 0), "excluded": s.get("excluded", 0)}
+                    "hard_to_find": s.get("hard_to_find", 0), "excluded": s.get("excluded", 0),
+                    "never_delete": s.get("protected", 0)}
 
         def _overview(self):
             st = self._status()
@@ -334,7 +335,7 @@ def make_handler(engine):
                 ("managed series", st["managed"]), ("episodes kept", st["episodes_kept"]),
                 ("delete candidates", st["delete_candidates"]), ("waiting approval", st["pending_approvals"]),
                 ("deleted 24 h", st["deleted_24h"]), ("hard to find", st["hard_to_find"]),
-                ("excluded", st["excluded"])])
+                ("excluded", st["excluded"]), ("never delete", st["never_delete"])])
             um = s.get("unmatched") or []
             um_html = (f'<div class="card"><b>Watched in Plex but not found in Sonarr</b> '
                        f'<small>({len(um)})</small><p class="muted">{E(", ".join(um))}</p></div>') if um else ""
@@ -354,7 +355,8 @@ def make_handler(engine):
                 vw = ", ".join(f'{E(v["name"])} {v["pos"] if v["pos"] != "-" else "(requested)"}'
                                for v in p["viewers"]) or '<span class="muted">none</span>'
                 rows.append(f'<tr><td><a href="/series/{p["id"]}">{E(p["title"])}</a></td>'
-                            f'<td><span class="tag">{E(p["status"])}</span></td><td>{vw}</td>'
+                            f'<td><span class="tag">{E(p["status"])}</span>'
+                            f'{" <span class=tag>never delete</span>" if p.get("protected") else ""}</td><td>{vw}</td>'
                             f'<td>{p["files"]}/{p["episodes"]}</td><td>{len(p["keep"])}</td>'
                             f'<td>{len(p["delete"])}</td></tr>')
             return self._page("Series", "/series", f"""<div class="card"><table>
@@ -383,6 +385,11 @@ def make_handler(engine):
             return self._page(p["title"], "/series", f"""<div class="card"><h2>{E(p['title'])}</h2>
 <p><span class="tag">{E(p['status'])}</span> · {p['files']} of {p['episodes']} episodes have a file</p>
 <p><b>Always kept:</b> {E(', '.join(p['keep'])) or '-'}</p></div>
+<div class="card"><b>Never delete</b>
+<p class="muted">{"This series is marked: Nextarr still fetches episodes as people watch, but never deletes a file from it."
+ if p.get("protected") else "Mark the series to keep every file. Nextarr still fetches episodes as people watch, but never deletes any of them."}</p>
+<form method="post" action="/actions" style="margin:0"><input type="hidden" name="do" value="{"unprotect" if p.get("protected") else "protect"}">
+<input type="hidden" name="sid" value="{sid}"><button{' class="sec"' if p.get("protected") else ''}>{"Allow deleting again" if p.get("protected") else "Never delete this series"}</button></form></div>
 <div class="card"><b>Active viewers</b><table><tr><th>User</th><th>Last watched</th><th>Kept ahead</th>
 <th>Requested</th><th>Starts at</th><th>Last activity</th></tr>{vrows or '<tr><td colspan=6 class=muted>none</td></tr>'}</table>
 <p class="muted">Inactive viewers (ignored): {inactive}</p></div>
@@ -519,6 +526,18 @@ More than {cfg['approval_threshold']} at once needs approval.</p>
                     store.log(f"{p['title']}: start for {user} removed", "action")
                 engine.trigger()
                 return self._redirect(f"/series/{sid}")
+            elif f.get("do") in ("protect", "unprotect"):
+                p = engine.plans.get(int(f.get("sid") or 0))
+                if not p:
+                    return self._send(400, "Unknown series")
+                on = f["do"] == "protect"
+                store.set_protected(p["tvdb"], on)
+                p["protected"] = on
+                if on:
+                    p["delete"] = []
+                store.log(f"{p['title']}: " + ("marked never delete" if on else "never delete removed"), "action")
+                engine.trigger()
+                return self._redirect(f"/series/{p['id']}")
             elif f.get("do") == "restore":
                 msg = engine.restore_backup()
                 return self._redirect("/done?msg=" + urllib.parse.quote(msg))

@@ -28,6 +28,7 @@ or deleted until you turn dry run off in the web UI.
 | Specials (season 0) | ignored |
 | Season packs | kept while someone watches that season |
 | Exclude a series | Sonarr tag `keep` (configurable) |
+| Never delete a series | Button on the series page: still managed, but no file is ever deleted |
 
 Per series, each Plex user's position is their last fully watched episode (from Tautulli).
 A user who requested the series in Overseerr but has not started gets the first episodes of the
