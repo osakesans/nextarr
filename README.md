@@ -250,6 +250,7 @@ It uses its own Radarr instance, which Overseerr does not know about, so the tit
 `!scene <title, performer or studio>` does the same for single scenes when the private service has scene
 lookup. `!søg <words>` searches the indexers directly and lets you pick a release by number; map the indexer
 categories to a private download category in Prowlarr, and move finished downloads into the library on the host.
+`!studie <name>` (or `!studio`) lists the newest releases from one publisher, one per title, and works like `!søg`.
 
 When Radarr finds nothing it can match, Nextarr searches by hand half an hour later and grabs the release
 that best matches the film's whole title. A film that can't be fetched at all is removed again, and the

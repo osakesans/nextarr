@@ -18,6 +18,9 @@ Only Discord users in `privat.user_ids` are answered; anything else in the chann
 - `!søg <words>` (or `!search`): search the indexers directly through Prowlarr and pick a release by number;
   Prowlarr sends it to the download client (map the indexer categories to a private client category in Prowlarr),
   and the host moves it into the private library. When `privat.done_file` names a new file, the channel is told.
+- `!studie <name>` (or `!studio`, `!udgiver`): the newest releases from one publisher. The indexers are searched for
+  the name with and without spaces, only releases whose name holds it are kept, newest first, one per title (the
+  best quality of each), up to MAX_STUDIO. Picking one works like `!søg`.
 - `privat.aliases`: more command words that do the same as `!film`.
 - `privat.delete_after_minutes`: the bot deletes its own messages, and the messages it answers, this long after they
   were sent (0 = keep). Deleting other people's messages needs the bot's Manage Messages permission in the channel.
@@ -40,7 +43,9 @@ from .mustsee import CHOICE_SECONDS, YEAR, is_choice
 
 SCENE_WORDS = ("scene", "scener", "scenes")
 SEARCH_WORDS = ("søg", "sog", "search")
-WORDS = ("film", "privat") + SCENE_WORDS + SEARCH_WORDS
+STUDIO_WORDS = ("studie", "studio", "udgiver", "publisher")
+WORDS = ("film", "privat") + SCENE_WORDS + SEARCH_WORDS + STUDIO_WORDS
+MAX_STUDIO = 10
 MAX_RELEASES = 8
 DONE_SEEN = "privat_done_seen"
 
@@ -64,7 +69,7 @@ KV = "privat_pending"   # "<kind>:<movie id>" (or the old plain id = film) -> {t
 
 TEXT = {
     "en": {
-        "usage": "`!film <title> [year]` fetches a film into the private library, `!scene <title, performer or studio>` a single scene. `!film list` shows what is on its way.",
+        "usage": "`!film <title> [year]` fetches a film into the private library, `!scene <title, performer or studio>` a single scene, `!studie <name>` the newest from one publisher. `!film list` shows what is on its way.",
         "nothing": "I can't find **{q}**.",
         "not_available": "I found **{q}** in the database, but no release of it can be fetched right now. `!{cmd} all {q}` shows them anyway.",
         "choose": "Which one? Answer with the number:\n{options}",
@@ -84,9 +89,10 @@ TEXT = {
         "found_alt": "🔎 The download program couldn't recognise a release of **{title}** by itself, so I picked the best match: `{release}`. It is on its way.",
         "removed": "❌ **{title}** can't be fetched after all: no indexer has it. I have removed it again. Try `!film` again later.",
         "direct_head": "Straight from the indexers:",
+        "studio_choose": "Newest from **{name}**. Answer with the number:\n{options}",
     },
     "da": {
-        "usage": "`!film <titel> [år]` henter en film til det private bibliotek, `!scene <titel, skuespiller eller studie>` en enkelt scene. `!film liste` viser, hvad der er på vej.",
+        "usage": "`!film <titel> [år]` henter en film til det private bibliotek, `!scene <titel, skuespiller eller studie>` en enkelt scene, `!studie <navn>` det nyeste fra én udgiver. `!film liste` viser, hvad der er på vej.",
         "nothing": "Jeg kan ikke finde **{q}**.",
         "not_available": "Jeg fandt **{q}** i databasen, men ingen udgivelse af den kan hentes lige nu. `!{cmd} alle {q}` viser dem alligevel.",
         "choose": "Hvilken? Svar med nummeret:\n{options}",
@@ -106,6 +112,7 @@ TEXT = {
         "found_alt": "🔎 Downloadprogrammet kunne ikke selv genkende en udgivelse af **{title}**, så jeg har valgt den, der passer bedst: `{release}`. Den er på vej.",
         "removed": "❌ **{title}** kan alligevel ikke hentes: ingen af kilderne har den. Jeg har fjernet den igen. Prøv `!film` igen senere.",
         "direct_head": "Direkte fra kilderne:",
+        "studio_choose": "Nyeste fra **{name}**. Svar med nummeret:\n{options}",
     },
 }
 LIST_WORDS = {"list", "liste"}
@@ -145,6 +152,8 @@ TRANSLATION = re.compile(r"\s/\s*[\u0400-\u04ff][^(\[]*")
 
 
 SCENE_MIN_SIZE = 50 * 10**6
+# where the quality part of a release name starts; what comes before it names the title (one per title in !studie)
+STUDIO_QUALITY = re.compile(r"[ ._\-\[(](?:2160p|1080p|720p|540p|480p|360p|4k|uhd|xvid|divx|web|webrip|web-dl|mp4|hevc|x264|x265|h264|h265)\b", re.I)
 
 
 def matches_scene(scene, r):
@@ -298,6 +307,8 @@ class Privat:
             return t["usage"]
         if cm.group(1).lower() in SEARCH_WORDS:
             return self._search(cfg, t, author, rest)
+        if cm.group(1).lower() in STUDIO_WORDS:
+            return self._studio(cfg, t, author, rest)
         if first in LIST_WORDS:
             pending = store.kv_get(KV, {})
             if not pending:
@@ -375,6 +386,43 @@ class Privat:
         store.kv_set(CHOICES, choices)
         return t["search_choose"].format(
             options="\n".join(f"{i}. {self._release_line(o)}" for i, o in enumerate(options, 1)))
+
+    def _studio(self, cfg, t, author, name):
+        """The newest releases from one publisher (see the module text)."""
+        key = _norm(name)
+        if len(key) < 3:
+            return t["usage"]
+        releases, seen = [], set()
+        for q in dict.fromkeys([name, name.replace(" ", "")]):
+            for r in self._prowlarr_search(cfg, "film", q) or []:
+                if r.get("guid") not in seen:
+                    seen.add(r.get("guid"))
+                    releases.append(r)
+        ok = [r for r in releases if key in _norm(r.get("title"))
+              and SCENE_MIN_SIZE <= (r.get("size") or 0) <= MAX_SIZE
+              and (r.get("protocol") != "torrent" or (r.get("seeders") or 0) > 0)]
+
+        def quality(r):
+            title = (r.get("title") or "").lower()
+            res = next((v for k, v in (("1080p", 3), ("2160p", 2), ("720p", 1)) if k in title), 0)
+            return res, (r.get("seeders") if r.get("protocol") == "torrent" else 25) or 0
+        best = {}
+        for r in ok:
+            k = _norm(STUDIO_QUALITY.split(r.get("title") or "", 1)[0]) or _norm(r.get("title"))
+            if k not in best or quality(r) > quality(best[k]):
+                best[k] = r
+        newest = sorted(best.values(), key=lambda r: r.get("publishDate") or "", reverse=True)[:MAX_STUDIO]
+        if not newest:
+            return t["search_none"].format(q=name)
+        options = [{"release": True, "guid": r["guid"], "indexerId": r["indexerId"], "title": r["title"],
+                    "size": r.get("size") or 0, "seeders": r.get("seeders"), "indexer": r.get("indexer"),
+                    "protocol": r.get("protocol"), "date": (r.get("publishDate") or "")[:10]} for r in newest]
+        choices = store.kv_get(CHOICES, {})
+        choices[author] = (time.time() + CHOICE_SECONDS, "release", options)
+        store.kv_set(CHOICES, choices)
+        return t["studio_choose"].format(name=name, options="\n".join(
+            f"{i}. {self._release_line(o)}" + (f" ({o['date']})" if o.get("date") else "")
+            for i, o in enumerate(options, 1)))
 
     def _grab(self, cfg, release):
         t, p = self._t(cfg), cfg["privat"]

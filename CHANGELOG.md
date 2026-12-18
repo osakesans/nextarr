@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33 (2026-12-18)
+
+- `!studie <name>` (or `!studio`, `!udgiver`) in the private channel lists the newest releases from one
+  publisher: the indexers are searched for the name with and without spaces, newest first, one per title (the
+  best quality of each), up to 10. Pick one by number, as with `!søg`.
+
 ## 0.1.32 (2026-12-13)
 
 - "Never delete": a series can be marked by hand on its series page. Nextarr still manages it (monitoring and
