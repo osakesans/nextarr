@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.34 (2026-12-18)
+
+- Several picks from one list in the private channel: answer `1 2 3`, `1,2,3` or `1-3` (or a mix) and each is
+  fetched, with one line back per pick. A single number works as before.
+
 ## 0.1.33 (2026-12-18)
 
 - `!studie <name>` (or `!studio`, `!udgiver`) in the private channel lists the newest releases from one

@@ -39,7 +39,7 @@ import time
 import urllib.parse
 
 from . import clients, store
-from .mustsee import CHOICE_SECONDS, YEAR, is_choice
+from .mustsee import CHOICE_SECONDS, YEAR
 
 SCENE_WORDS = ("scene", "scener", "scenes")
 SEARCH_WORDS = ("søg", "sog", "search")
@@ -72,13 +72,13 @@ TEXT = {
         "usage": "`!film <title> [year]` fetches a film into the private library, `!scene <title, performer or studio>` a single scene, `!studie <name>` the newest from one publisher. `!film list` shows what is on its way.",
         "nothing": "I can't find **{q}**.",
         "not_available": "I found **{q}** in the database, but no release of it can be fetched right now. `!{cmd} all {q}` shows them anyway.",
-        "choose": "Which one? Answer with the number:\n{options}",
+        "choose": "Which one? Answer with the number (several: 1 2 3):\n{options}",
         "have": "**{title}** is already in the private library.",
         "on_way": "**{title}** is already on its way.",
         "started": "⬇️ **{title}** is on its way. I'll say so here when it is in Plex.",
         "done": "🎞️ **{title}** is now in the private library on Plex.",
         "list_empty": "Nothing is on its way right now.",
-        "search_choose": "Found at the indexers. Answer with the number:\n{options}",
+        "search_choose": "Found at the indexers. Answer with the number (several: 1 2 3):\n{options}",
         "search_none": "The indexers have nothing that fits **{q}**.",
         "grabbed": "⬇️ **{title}** is sent to download. I'll say so here when it is in Plex.",
         "direct_done": "🎞️ **{title}** is now in the private library on Plex.",
@@ -89,19 +89,19 @@ TEXT = {
         "found_alt": "🔎 The download program couldn't recognise a release of **{title}** by itself, so I picked the best match: `{release}`. It is on its way.",
         "removed": "❌ **{title}** can't be fetched after all: no indexer has it. I have removed it again. Try `!film` again later.",
         "direct_head": "Straight from the indexers:",
-        "studio_choose": "Newest from **{name}**. Answer with the number:\n{options}",
+        "studio_choose": "Newest from **{name}**. Answer with the number (several: 1 2 3):\n{options}",
     },
     "da": {
         "usage": "`!film <titel> [år]` henter en film til det private bibliotek, `!scene <titel, skuespiller eller studie>` en enkelt scene, `!studie <navn>` det nyeste fra én udgiver. `!film liste` viser, hvad der er på vej.",
         "nothing": "Jeg kan ikke finde **{q}**.",
         "not_available": "Jeg fandt **{q}** i databasen, men ingen udgivelse af den kan hentes lige nu. `!{cmd} alle {q}` viser dem alligevel.",
-        "choose": "Hvilken? Svar med nummeret:\n{options}",
+        "choose": "Hvilken? Svar med nummeret (flere: 1 2 3):\n{options}",
         "have": "**{title}** ligger allerede i det private bibliotek.",
         "on_way": "**{title}** er allerede på vej.",
         "started": "⬇️ **{title}** er på vej. Jeg siger til her, når den ligger i Plex.",
         "done": "🎞️ **{title}** ligger nu i det private bibliotek på Plex.",
         "list_empty": "Der er ingen film på vej lige nu.",
-        "search_choose": "Fundet hos kilderne. Svar med nummeret:\n{options}",
+        "search_choose": "Fundet hos kilderne. Svar med nummeret (flere: 1 2 3):\n{options}",
         "search_none": "Kilderne har intet, der passer til **{q}**.",
         "grabbed": "⬇️ **{title}** er sendt til download. Jeg siger til her, når den ligger i Plex.",
         "direct_done": "🎞️ **{title}** ligger nu i det private bibliotek på Plex.",
@@ -112,12 +112,27 @@ TEXT = {
         "found_alt": "🔎 Downloadprogrammet kunne ikke selv genkende en udgivelse af **{title}**, så jeg har valgt den, der passer bedst: `{release}`. Den er på vej.",
         "removed": "❌ **{title}** kan alligevel ikke hentes: ingen af kilderne har den. Jeg har fjernet den igen. Prøv `!film` igen senere.",
         "direct_head": "Direkte fra kilderne:",
-        "studio_choose": "Nyeste fra **{name}**. Svar med nummeret:\n{options}",
+        "studio_choose": "Nyeste fra **{name}**. Svar med nummeret (flere: 1 2 3):\n{options}",
     },
 }
 LIST_WORDS = {"list", "liste"}
 ALL_WORDS = {"all", "alle"}
 HELP_WORDS = {"help", "hjælp", "hjaelp"}
+
+
+def _numbers(text):
+    """The numbers in an answer to "which one?": "2", "1 2 3", "1,2,3" or "1-3" (in order, each once).
+    None when the text is anything else, so ordinary messages are not taken for an answer."""
+    text = text.strip()
+    if not text.isascii() or not re.fullmatch(r"\d+(?:\s*-\s*\d+)?(?:[\s,]+\d+(?:\s*-\s*\d+)?)*", text):
+        return None
+    out = []
+    for a, b in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", text):
+        lo, hi = int(a), int(b or a)
+        for n in range(lo, min(hi, lo + MAX_STUDIO) + 1) if lo <= hi else []:
+            if n not in out:
+                out.append(n)
+    return out or None
 
 
 def _label(m):
@@ -279,18 +294,22 @@ class Privat:
     def handle(self, cfg, author, content):
         t = self._t(cfg)
         text = content.strip()
-        if is_choice(text):
+        picks = _numbers(text)
+        if picks:
             # kept in the store, so a restart between the question and the answer loses nothing (2026-11-24)
             choices = store.kv_get(CHOICES, {})
             exp, kind, options = choices.pop(author, (0, "film", []))
             store.kv_set(CHOICES, choices)
             if time.time() > exp:
                 return t["expired"]
-            if not 1 <= int(text) <= len(options):
+            picks = [n for n in picks if 1 <= n <= len(options)]
+            if not picks:
                 return None
-            if kind == "release" or options[int(text) - 1].get("release"):
-                return self._grab(cfg, options[int(text) - 1])
-            return self._add(cfg, options[int(text) - 1], kind)
+            answers = []
+            for n in picks:   # "1 2 3", "1,2,3" or "1-3": several from the same list (0.1.34)
+                o = options[n - 1]
+                answers.append(self._grab(cfg, o) if kind == "release" or o.get("release") else self._add(cfg, o, kind))
+            return "\n".join(a for a in answers if a)
         cmd = command(cfg)
         cm = cmd.match(text)
         if not cm:
